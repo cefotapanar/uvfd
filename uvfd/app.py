@@ -36,6 +36,7 @@ def main(argv=None):
     ap.add_argument("--demo", nargs="?", const="21", default=None)
     ap.add_argument("--shot", default=None)
     ap.add_argument("--lang", default=None)
+    ap.add_argument("--theme", default=None, choices=["dark", "light"])
     args = ap.parse_args(argv)
 
     setup_logging()
@@ -51,28 +52,24 @@ def main(argv=None):
     from PySide6.QtCore import QLocale
     QLocale.setDefault(QLocale.c())          # "37.50", never "37,50" - same as the drive's keypad
 
-    from .ui import theme as th
-    th.init_fonts()
-    from PySide6.QtGui import QPalette
-    pal = app.palette()
-    for role, col in ((QPalette.Text, th.TEXT), (QPalette.WindowText, th.TEXT), (QPalette.HighlightedText, th.TEXT),
-                      (QPalette.Highlight, "#18324A"), (QPalette.Base, th.SURFACE), (QPalette.Window, th.BG),
-                      (QPalette.Button, th.RAISED), (QPalette.ButtonText, th.TEXT), (QPalette.ToolTipBase, th.RAISED),
-                      (QPalette.ToolTipText, th.TEXT), (QPalette.PlaceholderText, th.FAINT)):
-        pal.setColor(role, th.qc(col))
-    app.setPalette(pal)
-    app.setStyleSheet(th.stylesheet())
-    app.setFont(th.font(10))
-
     from .bus import Bus
     from .catalog import Catalog
     from .store import FirmwareRegistry, Settings
-    from .ui.common import Ctx, app_icon
-    from .ui.main_window import MainWindow
-
     settings = Settings()
     if args.lang:
         settings["lang"] = args.lang
+    if args.theme:
+        settings["theme"] = args.theme
+
+    from .ui import theme as th
+    th.init_fonts()
+    th.apply(settings.get("theme", "dark"))
+    th.apply_app(app)
+    app.setFont(th.font(10))
+
+    from .ui.common import Ctx, app_icon
+    from .ui.main_window import MainWindow
+
     i18n.set_lang(settings.get("lang", "mk"))
     app.setWindowIcon(app_icon())
 

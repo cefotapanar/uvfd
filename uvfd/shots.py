@@ -100,6 +100,7 @@ class Shooter:
     def run(self):
         self.win.sp_hz.setValue(37.5)
         self.win.do_run(D.CMD_FWD)
+        self.win.toggle_record()                               # REC on in 01 / 07, paused in 06
 
     def grab(self, w, name):
         w.grab().save(str(self.out / name))
@@ -149,6 +150,7 @@ class Shooter:
 
     def fault(self):
         self.win.bus.sim.inject_fault(11)
+        self.win.toggle_record()
 
     def shot_fault(self):
         self.grab(self.win, "06_fault.png")
@@ -156,6 +158,7 @@ class Shooter:
     def lang_en(self):
         self.win.bus.command(D.CMD_RESET)
         self.win.switch_lang("en")
+        self.win.toggle_record()
         QTimer.singleShot(400, lambda: self.win.do_run(D.CMD_FWD))
 
     def shot_main_en(self):

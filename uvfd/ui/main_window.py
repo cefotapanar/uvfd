@@ -7,11 +7,10 @@ Load at the top.
 
 from __future__ import annotations
 
-import csv
 import logging
 import threading
 import time
-from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -24,6 +23,7 @@ from .. import i18n, paths, updater
 from ..bus import ConnectSpec, WriteItem, job_read, job_scan, job_write
 from ..i18n import tr
 from ..modbus import FORMATS, list_ports
+from ..recorder import SessionRecorder, hms
 from ..version import VERSION
 from . import theme as th
 from .common import Ctx, ParamEditor, ask, btn, chip, choose, info, label, set_prop
@@ -83,9 +83,8 @@ class MainWindow(QMainWindow):
         self.bus = ctx.bus
         self.start_demo = demo
         self.release = None
-        self.rec_file = None
-        self.rec_writer = None
-        self.rec_rows = 0
+        self.rec: SessionRecorder | None = None        # this connection's recording (memory only)
+        self._rec_blink = False
         self.pending_bios_new = None
         self.dialog = None
         self.basic_dirty: set[str] = set()
@@ -116,6 +115,9 @@ class MainWindow(QMainWindow):
 
         self.build()
         self.restore_geometry()
+        self._rec_timer = QTimer(self)                 # one timer, not one per rebuild
+        self._rec_timer.timeout.connect(self.refresh_rec)
+        self._rec_timer.start(500)
 
         sc = QShortcut(QKeySequence(Qt.Key_Escape), self)
         sc.setContext(Qt.WindowShortcut)
@@ -165,6 +167,7 @@ class MainWindow(QMainWindow):
 
         self.refresh_ports()
         self.apply_connection_state()
+        self.refresh_rec()
         self.toast("")
 
     # ------------------------------------------------------------------ top bar
@@ -260,6 +263,16 @@ class MainWindow(QMainWindow):
         self.bt_disconnect.clicked.connect(self.disconnect_now)
         nh.addSpacing(6)
         nh.addWidget(self.bt_disconnect)
+        nh.addSpacing(10)
+        nh.addWidget(vsep())
+        nh.addSpacing(10)
+        self.bt_rec = btn("●  REC", "rec", tr("rec_tip"))
+        self.bt_rec.setMinimumWidth(126)
+        self.bt_rec.clicked.connect(self.toggle_record)
+        nh.addWidget(self.bt_rec)
+        self.bt_rec_save = btn("⤓  " + tr("rec_save"), "small")
+        self.bt_rec_save.clicked.connect(self.save_recording)
+        nh.addWidget(self.bt_rec_save)
         nh.addStretch(1)
         self.conn_stack.addWidget(on)
         h.addWidget(self.conn_stack)
@@ -290,6 +303,14 @@ class MainWindow(QMainWindow):
             b_.setChecked(i18n.lang() == code)
             b_.clicked.connect(lambda _=False, c=code: self.switch_lang(c))
             lang.addWidget(b_)
+        from .common import theme_icon
+        self.bt_theme = btn("", "lang", tr("theme_light") if th.name() == "dark" else tr("theme_dark"))
+        self.bt_theme.setIcon(theme_icon(sun=th.name() == "dark"))
+        self.bt_theme.setIconSize(QSize(18, 18))
+        self.bt_theme.setFixedSize(34, 30)
+        self.bt_theme.clicked.connect(self.switch_theme)
+        lang.addSpacing(4)
+        lang.addWidget(self.bt_theme)
         h.addLayout(lang)
 
         self.bt_menu = btn("☰", "ghost")
@@ -363,12 +384,12 @@ class MainWindow(QMainWindow):
         self.bt_stop = btn("■  " + tr("stop"), "stop")
         self.bt_stop.clicked.connect(self.do_stop)
         self.bt_jog = btn(tr("jog"), "small")
-        self.bt_jog.pressed.connect(lambda: self.bus.command(D.CMD_JOG_FWD))
-        self.bt_jog.released.connect(lambda: self.bus.command(D.CMD_STOP))
+        self.bt_jog.pressed.connect(lambda: self.send_cmd(D.CMD_JOG_FWD))
+        self.bt_jog.released.connect(lambda: self.send_cmd(D.CMD_STOP))
         self.bt_coast = btn(tr("coast"), "small")
-        self.bt_coast.clicked.connect(lambda: self.bus.command(D.CMD_COAST))
+        self.bt_coast.clicked.connect(lambda: self.send_cmd(D.CMD_COAST))
         self.bt_reset = btn(tr("reset"), "small")
-        self.bt_reset.clicked.connect(lambda: self.bus.command(D.CMD_RESET))
+        self.bt_reset.clicked.connect(lambda: self.send_cmd(D.CMD_RESET))
         g.addWidget(self.bt_rev, 0, 0)
         g.addWidget(self.bt_fwd, 0, 1)
         g.addWidget(self.bt_stop, 1, 0, 1, 2)
@@ -418,9 +439,6 @@ class MainWindow(QMainWindow):
         col.addLayout(grid)
 
         tc = Card(tr("trend"))
-        self.bt_rec = btn("●  " + tr("record"), "small")
-        self.bt_rec.clicked.connect(self.toggle_record)
-        tc.head.addWidget(self.bt_rec)
         self.trend = TrendChart(120)
         self.trend.add_series("hz", tr("out_freq"), "Hz", th.ACCENT)
         self.trend.add_series("a", D.MON_BY_KEY["out_a"].title(i18n.lang()), "A", th.BLUE)
@@ -618,6 +636,8 @@ class MainWindow(QMainWindow):
             self.toast(tr("trying", what, n, total))
 
     def disconnect_now(self):
+        if not self.recording_may_go():
+            return
         self.leave(then=lambda: self.bus.disconnect_drive(True), closing=False)
 
     # ------------------------------------------------------------------ leaving a drive
@@ -670,7 +690,7 @@ class MainWindow(QMainWindow):
             options = [tr("exit_stop"), tr("exit_leave"), tr("cancel")] if closing else [tr("exit_stop"), tr("cancel")]
             answer = choose(self, tr("disconnect"), tr("exit_running"), options)
             if answer == 0:
-                self.bus.command(D.CMD_STOP)
+                self.send_cmd(D.CMD_STOP)
                 QTimer.singleShot(300, then)
             elif closing and answer == 1:
                 then()
@@ -697,7 +717,7 @@ class MainWindow(QMainWindow):
         if not self.ctx.running:
             write()
             return
-        self.bus.command(D.CMD_STOP)
+        self.send_cmd(D.CMD_STOP)
         self.toast(tr("waiting_stop"))
         t0 = time.monotonic()
 
@@ -732,6 +752,7 @@ class MainWindow(QMainWindow):
         new = False if self.ctx.demo else self.ctx.fw.seen(ident.bios_key, ident.model_text)
         self.bt_connect.setEnabled(True)
         self.bt_connect.setText(tr("connect"))
+        self.new_session(ident, info_)
         for t in self.kpi.values():
             t.reset()
         self.trend.clear()
@@ -769,7 +790,8 @@ class MainWindow(QMainWindow):
     def on_disconnected(self, _msg: str):
         self.ctx.identity = None
         self.ctx.status = -1
-        self.stop_record()
+        self.rec = None                        # the session's recording goes with the session
+        self.refresh_rec()
         self.apply_connection_state()
         self.toast(tr("not_connected"))
 
@@ -814,6 +836,11 @@ class MainWindow(QMainWindow):
     def on_snapshot(self, s: D.Snapshot):
         lang = i18n.lang()
         u = s.u0
+        if self.rec is not None:
+            if s.status == -2:
+                self.rec.slow(u)
+            else:
+                self.rec.sample(s)
         if s.status != -2:                      # fast poll
             if not s.ok:
                 return
@@ -868,7 +895,7 @@ class MainWindow(QMainWindow):
                     b_ = btn(tr("reset"), "small")
                     b_.setStyleSheet("QPushButton { background:#FFFFFF; color:#9B1C2C; border:0; padding:7px 14px; }"
                                      "QPushButton:hover { background:#FFE3E7; }")
-                    b_.clicked.connect(lambda: self.bus.command(D.CMD_RESET))
+                    b_.clicked.connect(lambda: self.send_cmd(D.CMD_RESET))
                     self.banner.show_msg(text, "#C8323C", "⚠", [b_], solid=True)
             else:
                 if self.banner.kind == "⚠":
@@ -881,7 +908,6 @@ class MainWindow(QMainWindow):
                 else:
                     self.pill.set_state(tr("st_stop"), th.MUTED, False)
             self.update_controls()
-            self.record_row(s, val)
         # slow and fast both feed the measurement list
         for idx, lab in self.mon_labels.items():
             if idx in u:
@@ -897,6 +923,8 @@ class MainWindow(QMainWindow):
 
     def on_values(self, vals: dict, why: str):
         self.ctx.values.update({k: v for k, v in vals.items() if v is not None})
+        if self.rec is not None:
+            self.rec.values(vals, why)
         if why == "read":
             self.ctx.absent.update(k for k, v in vals.items() if v is None)
             self.ctx.absent.difference_update(k for k, v in vals.items() if v is not None)
@@ -1002,17 +1030,27 @@ class MainWindow(QMainWindow):
 
     def send_hz(self, hz: float):
         if self.bus.is_connected:
+            if self.rec is not None:
+                self.rec.event("SET HZ %.2f" % hz)
             self.bus.set_frequency(hz)
 
     def do_run(self, cmd: int):
         if not self.pc_active():
             return
         self.send_hz(self.sp_hz.value())
-        self.bus.command(cmd)
+        self.send_cmd(cmd)
 
     def do_stop(self):
         if self.bus.is_connected:
-            self.bus.command(D.CMD_STOP)
+            self.send_cmd(D.CMD_STOP)
+
+    CMD_NAMES = {D.CMD_FWD: "FWD", D.CMD_REV: "REV", D.CMD_JOG_FWD: "JOG FWD", D.CMD_JOG_REV: "JOG REV",
+                 D.CMD_COAST: "COAST", D.CMD_STOP: "STOP (decelerate)", D.CMD_RESET: "FAULT RESET"}
+
+    def send_cmd(self, cmd: int):
+        if self.rec is not None:
+            self.rec.event("CMD " + self.CMD_NAMES.get(cmd, str(cmd)))
+        self.bus.command(cmd)
 
     def on_pc_toggle(self, want: bool):
         if not self.ctx.connected:
@@ -1044,6 +1082,8 @@ class MainWindow(QMainWindow):
             self.toast("%s: %s" % (tr("error"), err), error=True)
 
     def on_link_state(self, ok: bool):
+        if self.rec is not None:
+            self.rec.event("LINK BACK - the drive answers again" if ok else "LINK LOST - polls are failing")
         if ok:
             self.banner.hide_msg("⇄")
         else:
@@ -1078,6 +1118,8 @@ class MainWindow(QMainWindow):
     def on_job_done(self, tag: str, result):
         if tag == "factory:read":
             self.close_progress()
+            if self.rec is not None:
+                self.rec.values(result, "read")
             mode, _keep, pwd = self._factory
             from ..store import SnapshotFile, now_str, save_snapshot
             ident = self.ctx.identity or D.Identity()
@@ -1118,6 +1160,8 @@ class MainWindow(QMainWindow):
         elif tag == "read:all":
             self.close_progress()
             self.ctx.values.update({k: v for k, v in result.items() if v is not None})
+            if self.rec is not None:
+                self.rec.values(result, "read")
             self.save_read(result)
         elif tag == "scan":
             self.close_progress()
@@ -1245,6 +1289,18 @@ class MainWindow(QMainWindow):
         i18n.set_lang(code)
         self.ctx.settings["lang"] = code
         self.ctx.settings.save()
+        self.rebuild()
+
+    def switch_theme(self):
+        from PySide6.QtWidgets import QApplication
+        new = th.apply("light" if th.name() == "dark" else "dark")
+        th.apply_app(QApplication.instance())
+        self.ctx.settings["theme"] = new
+        self.ctx.settings.save()
+        self.rebuild()
+
+    def rebuild(self):
+        """Build the window again (language or theme changed), keeping the live history."""
         old_trend, old_kpi = self.trend, self.kpi
         geo = self.saveGeometry()
         self.build()
@@ -1265,41 +1321,94 @@ class MainWindow(QMainWindow):
             self.on_update_found(self.release)
         self.restoreGeometry(geo)
 
-    # ================================================================== recording
+    # ================================================================== recording (memory only)
+    def new_session(self, ident: D.Identity, info_: dict):
+        """Every connection starts a new, empty recording session."""
+        from .drive_panel import label_summary
+        lab = label_summary(self.ctx.fw.model_label(ident.model))
+        parts = ["model %s" % ident.model_text + (" (%s)" % lab if lab else ""), "BIOS %s" % ident.bios_key]
+        if ident.gp in (1, 2):
+            parts.append("type " + ("G" if ident.gp == 1 else "P"))
+        if ident.power_text:
+            parts.append("motor P1-01 %s" % ident.power_text)
+        if ident.voltage > 0:
+            parts.append("motor P1-02 %d V" % ident.voltage)
+        if self.ctx.demo:
+            parts.append("DEMO - simulated drive")
+        meta = {"app": VERSION, "link": info_.get("link", ""), "drive": " · ".join(parts),
+                "poll_ms": self.ctx.settings.get("poll_ms") or 250,
+                "file_tag": "%s_bios%s" % (("demo" if self.ctx.demo else "m%s" % ident.model_text), ident.bios_key)}
+        self.rec = SessionRecorder(self.ctx.cat, meta)
+        self.rec.values(info_.get("values") or {}, "connect")
+        self.refresh_rec()
+
     def toggle_record(self):
-        if self.rec_file:
-            self.stop_record()
+        r = self.rec
+        if r is None:
             return
-        paths.LOGS.mkdir(parents=True, exist_ok=True)
-        fn = paths.LOGS / ("rec_%s.csv" % datetime.now().strftime("%Y%m%d_%H%M%S"))
-        self.rec_file = open(fn, "w", newline="", encoding="utf-8-sig")
-        self.rec_writer = csv.writer(self.rec_file, delimiter=";")
-        self.rec_writer.writerow(["time", "status", "fault"] + [m.key for m in D.MONITOR if m.idx < 12])
-        self.rec_rows = 0
-        self.rec_path = fn
-        set_prop(self.bt_rec, "kind", "update")
-        self.bt_rec.setText(tr("recording", 0))
+        if r.toggle():
+            self.toast(tr("rec_started"))
+        else:
+            self.toast(tr("rec_paused", hms(r.recorded_seconds())))
+        self.refresh_rec()
 
-    def record_row(self, s, val):
-        if not self.rec_writer:
+    def refresh_rec(self):
+        """REC button: red outline when idle, solid and blinking with the time while recording."""
+        if not hasattr(self, "bt_rec"):
             return
-        row = [datetime.fromtimestamp(s.t).strftime("%H:%M:%S.%f")[:-3], s.status, s.fault]
-        for m in D.MONITOR:
-            if m.idx < 12:
-                v = val(m.key) if m.key not in ("di", "do") else s.u0.get(m.idx)
-                row.append("" if v is None else str(v).replace(".", ","))
-        self.rec_writer.writerow(row)
-        self.rec_rows += 1
-        if self.rec_rows % 4 == 0:
-            self.bt_rec.setText(tr("recording", self.rec_rows))
+        r = self.rec
+        self._rec_blink = not self._rec_blink
+        on = r is not None and r.recording
+        if r is None:
+            self.bt_rec.setText("●  REC")
+        elif on:
+            self.bt_rec.setText("%s  REC  %s" % ("●" if self._rec_blink else "○", hms(r.recorded_seconds())))
+        else:
+            self.bt_rec.setText("●  REC" + ("  %s" % hms(r.recorded_seconds()) if r.has_data else ""))
+        set_prop(self.bt_rec, "active", "true" if on else "false")
+        self.bt_rec.setEnabled(r is not None)
+        has = r is not None and r.has_data
+        self.bt_rec_save.setEnabled(has)
+        self.bt_rec_save.setToolTip(tr("rec_save_tip", hms(r.recorded_seconds()), r.n_samples) if has
+                                    else tr("rec_save_none"))
 
-    def stop_record(self):
-        if self.rec_file:
-            self.rec_file.close()
-            self.rec_file = self.rec_writer = None
-            set_prop(self.bt_rec, "kind", "small")
-            self.bt_rec.setText("●  " + tr("record"))
-            self.toast(tr("record_saved", self.rec_path.name))
+    def save_recording(self) -> bool:
+        from PySide6.QtWidgets import QFileDialog
+        r = self.rec
+        if r is None or not r.has_data:
+            return False
+        folder = Path(self.ctx.settings.get("rec_dir") or paths.RECORDINGS)
+        if not folder.is_dir():
+            folder = paths.RECORDINGS
+        folder.mkdir(parents=True, exist_ok=True)
+        start = r.saved_path if r.saved_path is not None else folder / r.default_name()
+        fn, _ = QFileDialog.getSaveFileName(self, tr("rec_save_title"), str(start), "CSV (*.csv)")
+        if not fn:
+            return False
+        if not fn.lower().endswith(".csv"):
+            fn += ".csv"
+        try:
+            path = r.write(fn)
+        except OSError as e:
+            info(self, tr("rec_title"), tr("rec_save_failed", e), warn=True)
+            return False
+        self.ctx.settings["rec_dir"] = str(path.parent)
+        self.ctx.settings.save()
+        log.info("recording saved: %s (%d samples)", path, r.n_samples)
+        self.toast(tr("rec_saved", str(path)))
+        self.refresh_rec()
+        return True
+
+    def recording_may_go(self) -> bool:
+        """Before the session ends: an unsaved recording is offered for saving once."""
+        r = self.rec
+        if r is None or not r.unsaved:
+            return True
+        answer = choose(self, tr("rec_title"), tr("rec_unsaved_q", hms(r.recorded_seconds()), r.n_samples),
+                        [tr("rec_save"), tr("rec_discard"), tr("cancel")])
+        if answer == 0:
+            return self.save_recording()
+        return answer == 1
 
     # ================================================================== updates
     def startup_checks(self):
@@ -1379,13 +1488,14 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         if self.ctx.connected and not getattr(self, "_close_ok", False):
             e.ignore()
+            if not self.recording_may_go():
+                return
 
             def go():
                 self._close_ok = True
                 QTimer.singleShot(0, self.close)
             self.leave(then=go, closing=True)
             return
-        self.stop_record()
         self.ctx.settings["geometry"] = bytes(self.saveGeometry().toBase64()).decode()
         self.ctx.settings.save()
         if self.bus.is_connected:

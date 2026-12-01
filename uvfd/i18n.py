@@ -99,6 +99,8 @@ T = {
     "link_lost": ("Нема одговор - провери го кабелот", "No answer - check the cable"),
     "update_available": ("Нова верзия %s — Ажурирај", "New version %s — Update"),
     "lang_tip": ("Јазик / Language", "Language / Јазик"),
+    "theme_light": ("Светла тема", "Light theme"),
+    "theme_dark": ("Темна тема", "Dark theme"),
     # drive identity
     "bios": ("BIOS", "BIOS"),
     "model": ("Модел", "Model"),
@@ -169,9 +171,28 @@ T = {
     "kpi_set": ("Зададено", "Setpoint"),
     "approx": ("≈", "≈"),
     "fault_banner": ("ГРЕШКА %s — %s", "FAULT %s — %s"),
-    "record": ("Сними", "Record"),
-    "recording": ("Снима… %d", "Recording… %d"),
-    "record_saved": ("Снимката е зачувана: %s", "Recording saved: %s"),
+    "rec_tip": ("Снимај сè што се чита од фреквентниот — само во меморија, додека си поврзан.\n"
+                "Пак клик = пауза. Следниот клик продолжува во истата снимка (паузата е обележана).\n"
+                "„Зачувај како…“ ја запишува во датотека; со „Прекини“ снимката се брише.",
+                "Record everything read from the drive — in memory only, while connected.\n"
+                "Click again = pause. The next click continues the same recording (the pause is marked).\n"
+                "“Save as…” writes it to a file; “Disconnect” throws it away."),
+    "rec_save": ("Зачувај како…", "Save as…"),
+    "rec_save_tip": ("Зачувај ја снимката од оваа сесија во една CSV датотека (%s, %d записи)",
+                     "Save this session's recording to one CSV file (%s, %d samples)"),
+    "rec_save_none": ("Нема снимено ништо — притисни REC", "Nothing recorded yet — press REC"),
+    "rec_save_title": ("Зачувај снимка", "Save recording"),
+    "rec_saved": ("Снимката е зачувана: %s", "Recording saved: %s"),
+    "rec_save_failed": ("Снимката не е зачувана: %s", "Recording not saved: %s"),
+    "rec_title": ("Снимка", "Recording"),
+    "rec_unsaved_q": ("Снимката од оваа сесија (%s, %d записи) не е зачувана.\n\n"
+                      "По прекинувањето се брише.",
+                      "This session's recording (%s, %d samples) is not saved.\n\n"
+                      "It is thrown away when you disconnect."),
+    "rec_discard": ("Избриши ја", "Throw it away"),
+    "rec_started": ("Снимањето почна (само во меморија)", "Recording started (memory only)"),
+    "rec_paused": ("Снимањето е паузирано — %s снимено; REC продолжува, „Зачувај како…“ ја зачувува",
+                   "Recording paused — %s recorded; REC continues, “Save as…” saves it"),
     # basics
     "basics": ("Основни подесувања", "Basic settings"),
     "write": ("Запиши", "Write"),

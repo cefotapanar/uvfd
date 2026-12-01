@@ -7,7 +7,7 @@ New version: raise VERSION, write CHANGES (newest first), then
 and offers the update.
 """
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 #: GitHub repository the updater reads releases from (must be public).
 REPO = "cefotapanar/uvfd"
@@ -17,9 +17,17 @@ REPO = "cefotapanar/uvfd"
 #: still shows everything.
 CHANGES = {
     "mk": [
-        "Програмата сега ги знае BIOS верзиите 18, 21, 712 и 20000 од вистински фреквентни (со нивните "
+        "Црвено копче REC горе (кога си поврзан): снима сè што се чита од фреквентниот — сите мерења на секои "
+        "~250 ms, командите, зададените Hz, параметрите, грешките и прекините на врската. Снимката е само во "
+        "меморија. Пак REC = пауза; следниот REC продолжува во истата снимка и паузата е обележана.",
+        "„Зачувај како…“ ја запишува целата снимка од сесијата во една CSV датотека (стандардно во data\\recordings), "
+        "со опис на секоја колона — подготвена за анализа. Со „Прекини“ снимката се брише; ако не е зачувана, "
+        "прво прашува.",
+        "Светла тема: копчето сонце/месечина до MK/EN. Изборот се памети.",
+        "Старото копче „Сними“ во Трендот (пишуваше директно на диск) е заменето со REC.",
+        "(1.4.0) Програмата сега ги знае BIOS верзиите 18, 21, 712 и 20000 од вистински фреквентни (со нивните "
         "скенирања) — не се прикажуваат како нови. Основна е 18, најосновната.",
-        "ДЕМО (симулираниот фреквентен) повеќе не се запишува во BIOS верзиите; лажната BIOS 502 од ДЕМО "
+        "(1.4.0) ДЕМО (симулираниот фреквентен) повеќе не се запишува во BIOS верзиите; лажната BIOS 502 од ДЕМО "
         "се брише сама.",
         "(1.3.1) Поправено: табелата со модели (за „Постави ознака“) не беше спакувана во програмата 1.3.0.",
         "(1.3.0) Копче „Фабрички“ (во Основни подесувања): вистинскиот ресет на фреквентниот преку кабелот (PP-01 на "
@@ -49,9 +57,18 @@ CHANGES = {
         "категории со пребарување, Read/Load на сите параметри, следење на BIOS верзии.",
     ],
     "en": [
-        "The program now knows BIOS versions 18, 21, 712 and 20000 from real drives (with their scans) — "
+        "Red REC button at the top (while connected): records everything read from the drive — every "
+        "measurement each ~250 ms, the commands, the Hz setpoint, parameters, faults and link drops. The "
+        "recording lives in memory only. REC again = pause; the next REC continues the same recording, the "
+        "pause is marked.",
+        "“Save as…” writes the whole session's recording to one CSV file (data\\recordings by default), with "
+        "every column described — ready for analysis. “Disconnect” throws it away; if it is not saved, it "
+        "asks first.",
+        "Light theme: the sun/moon button next to MK/EN. The choice is remembered.",
+        "The old “Record” button in Trend (it wrote straight to disk) is replaced by REC.",
+        "(1.4.0) The program now knows BIOS versions 18, 21, 712 and 20000 from real drives (with their scans) — "
         "they no longer show as new. The base is 18, the most basic one.",
-        "DEMO (the simulated drive) is no longer recorded as a BIOS version; the fake BIOS 502 from DEMO "
+        "(1.4.0) DEMO (the simulated drive) is no longer recorded as a BIOS version; the fake BIOS 502 from DEMO "
         "is removed automatically.",
         "(1.3.1) Fixed: the model table (for “Set label”) was not packed into the 1.3.0 program.",
         "(1.3.0) “Factory” button (in Basic settings): the drive's own reset over the cable (PP-01 at 0x1F01): factory "

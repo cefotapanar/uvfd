@@ -53,6 +53,8 @@ CONN_V = 2
 
 DEFAULTS = {
     "lang": "mk",
+    "theme": "dark",         # "dark" / "light"
+    "rec_dir": "",           # last folder a session recording was saved to
     "port": "",
     "baud": 9600,            # None = auto
     "fmt": 0,                # PD-01: 0=8N2 1=8E1 2=8O1 3=8N1, None = auto

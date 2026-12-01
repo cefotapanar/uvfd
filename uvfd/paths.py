@@ -6,7 +6,8 @@ Where things live.
     <program folder>\\data\\settings.json      settings (port, language ...)
     <program folder>\\data\\snapshots\\*.json   saved parameter sets (Read / Load)
     <program folder>\\data\\firmware.json      what is known about each BIOS version
-    <program folder>\\data\\logs\\              log and recordings
+    <program folder>\\data\\logs\\              log
+    <program folder>\\data\\recordings\\        session recordings saved with "Save as" (default folder)
 
 The updater never touches data\\ - it belongs to that computer, not to the
 package. Run from source, the program folder is the repository and data\\ is
@@ -30,6 +31,7 @@ else:
 DATA = HERE / "data"
 SNAPSHOTS = DATA / "snapshots"
 LOGS = DATA / "logs"
+RECORDINGS = DATA / "recordings"
 
 
 def ensure_dirs() -> None:

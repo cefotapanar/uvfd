@@ -123,7 +123,7 @@ class Gauge(QWidget):
             grad = QConicalGradient(cx, cy, start)
             col = th.RED if self.fault else th.ACCENT
             grad.setColorAt(0.0, th.qc(col))
-            grad.setColorAt(0.75, th.qc("#1F8F80" if not self.fault else "#B53A4C"))
+            grad.setColorAt(0.75, th.qc(th.ACCENT_DEEP if not self.fault else th.RED_DEEP))
             grad.setColorAt(1.0, th.qc(col))
             pen = QPen(QBrush(th.qc(col)), thick, Qt.SolidLine, Qt.RoundCap)
             # soft glow
@@ -181,9 +181,9 @@ class Sparkline(QWidget):
     """Last `window` seconds, drawn against time and from a zero baseline, so a
     value that just appeared is a short line on the right, not a sliver."""
 
-    def __init__(self, color=th.ACCENT, window: float = 60.0, parent=None):
+    def __init__(self, color=None, window: float = 60.0, parent=None):
         super().__init__(parent)
-        self.color = color
+        self.color = color or th.ACCENT
         self.window = window
         self.data = deque(maxlen=600)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -237,7 +237,7 @@ class Sparkline(QWidget):
 
 
 class KpiTile(QFrame):
-    def __init__(self, title: str, unit: str, color=th.ACCENT, dec: int = 1, parent=None):
+    def __init__(self, title: str, unit: str, color=None, dec: int = 1, parent=None):
         super().__init__(parent)
         self.setObjectName("Card")
         self.dec = dec
@@ -409,10 +409,10 @@ def _nice_max(v: float) -> float:
 # ============================================================ LEDs, bars, pill
 
 class Led(QWidget):
-    def __init__(self, label: str, color=th.ACCENT, parent=None):
+    def __init__(self, label: str, color=None, parent=None):
         super().__init__(parent)
         self.label = label
-        self.color = color
+        self.color = color or th.ACCENT
         self.on = False
         self.setFixedSize(44, 40)
 
@@ -447,9 +447,9 @@ class Led(QWidget):
 class Bar(QWidget):
     """Horizontal level bar: AI inputs."""
 
-    def __init__(self, label: str, maximum: float = 10.0, unit: str = "V", color=th.BLUE, parent=None):
+    def __init__(self, label: str, maximum: float = 10.0, unit: str = "V", color=None, parent=None):
         super().__init__(parent)
-        self.label, self.maximum, self.unit, self.color = label, maximum, unit, color
+        self.label, self.maximum, self.unit, self.color = label, maximum, unit, color or th.BLUE
         self.value = None
         self.setFixedHeight(22)
 
@@ -563,7 +563,7 @@ class Toggle(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         w, h = self.width(), self.height()
         on = th.qc(th.ACCENT) if self.isEnabled() else th.qc(th.ACCENT_DIM)
-        off = th.qc(th.RAISED)
+        off = th.qc(th.TOGGLE_OFF)
         c = QColor.fromRgbF(off.redF() + (on.redF() - off.redF()) * self.pos_,
                             off.greenF() + (on.greenF() - off.greenF()) * self.pos_,
                             off.blueF() + (on.blueF() - off.blueF()) * self.pos_)
@@ -571,7 +571,7 @@ class Toggle(QWidget):
         p.setPen(QPen(th.qc(th.BORDER), 1) if self.pos_ < 0.5 else Qt.NoPen)
         p.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), h / 2, h / 2)
         x = 3 + (w - h) * self.pos_
-        p.setBrush(th.qc("#F4F7FB" if (self.isEnabled() or self.checked) else th.MUTED))
+        p.setBrush(th.qc(th.KNOB if (self.isEnabled() or self.checked) else th.MUTED))
         p.setPen(Qt.NoPen)
         p.drawEllipse(QRectF(x, 3, h - 6, h - 6))
         p.end()

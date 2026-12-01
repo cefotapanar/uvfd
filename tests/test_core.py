@@ -606,6 +606,134 @@ def test_demo_connection_is_not_recorded():
         store.paths.DATA, store.paths.SNAPSHOTS = old
 
 
+def _read_rec(path):
+    import csv
+    lines = [ln for ln in Path(path).read_text(encoding="utf-8").splitlines() if not ln.startswith("#")]
+    rows = list(csv.reader(lines))
+    return rows[0], rows[1:]
+
+
+def test_recorder_pause_resume_one_file():
+    """REC / pause / REC again = one session, pauses marked; nothing recorded while paused."""
+    from uvfd.recorder import SessionRecorder
+    r = SessionRecorder(CAT, {"app": "x", "link": "COM5 9600 8N2 #1", "drive": "model 209 · BIOS 21"}, t0=1000.0)
+
+    def snap(t, hz, fault=0, status=D.ST_FWD):
+        return D.Snapshot(t=t, ok=True, status=status, fault=fault,
+                          u0={0: hz, 1: 5000, 2: 5400, 3: 380, 4: 1234, 6: 65036, 7: 5, 11: 41})
+
+    r.values({"P0-17": 100, "PD-06": 0, "P0-03": 9}, "connect")
+    r.sample(snap(1000.5, 1000))                       # not recording yet
+    r.slow({12: 7, 34: 55})
+    assert r.lines == [] and not r.has_data and not r.unsaved
+    r.start(t=1001.0)
+    r.sample(snap(1000.99, 2400))                      # polled just before REC, handled after: not kept
+    r.sample(snap(1001.25, 2500))
+    r.sample(snap(1001.5, 2600, fault=4))              # fault appears -> event, then the row
+    r.stop(t=1002.0)
+    r.sample(snap(1003.0, 9999))                       # paused: ignored
+    r.values({"P0-17": 120}, "basics")                 # changed while paused
+    r.start(t=1010.0)
+    r.sample(snap(1010.25, 3000))
+    r.values({"P9-06": 160}, "write")
+    assert r.parts == 2 and r.n_samples == 3 and r.unsaved
+    assert abs(r.recorded_seconds(now=1011.0) - 2.0) < 1e-6
+    out = Path(tempfile.mkdtemp()) / "rec.csv"
+    r.write(out)
+    assert not r.unsaved and r.saved_path == out
+    head = [ln for ln in out.read_text(encoding="utf-8").splitlines() if ln.startswith("#")]
+    assert any("model 209" in ln for ln in head) and any("U0-04 Output current [A]" in ln for ln in head)
+    cols, rows = _read_rec(out)
+    assert cols[:5] == ["t_s", "time", "event", "status", "fault"] and "pid_fb" in cols
+    ev = [x[2] for x in rows if x[2]]
+    assert ev[0] == "REC START (part 1)"
+    assert any(e.startswith("PARAM P0-03=9 (") for e in ev)            # option text with the value
+    assert any(e.startswith("PARAM P0-17=10.0 s") for e in ev)
+    assert any(e.startswith("FAULT E-04") for e in ev)
+    assert ev.count("REC STOP") == 1 and "REC START (part 2)" in ev
+    assert any(e.startswith("PARAM P0-17=12.0 s") for e in ev)         # change made during the pause
+    assert any(e.startswith("WRITE P9-06=160") for e in ev)
+    assert sum(1 for e in ev if e.startswith("PARAM P0-03")) == 1      # not repeated at part 2
+    data = [x for x in rows if not x[2]]
+    assert len(data) == 3 and "99.99" not in [x[cols.index("run_hz")] for x in data]
+    first = dict(zip(cols, data[0]))
+    assert first["t_s"] == "1.250" and first["run_hz"] == "25.00" and first["status"] == "FWD"
+    assert first["out_a"] == "12.34" and first["torque"] == "-50.0" and first["count"] == "7"
+    assert first["motor_temp"] == "55"                                 # slow value carried forward
+    t_part2 = float(data[2][0])
+    assert t_part2 - float(data[1][0]) > 8                             # the pause shows in t_s
+    r.sample(snap(1010.5, 3100))
+    assert r.unsaved                                                   # new samples after a save
+
+
+def test_rec_button_session_end_to_end():
+    """REC in the window: pause and continue in one recording, Save as, disconnect throws it away."""
+    import PySide6.QtWidgets as qw
+    import uvfd.ui.main_window as mw
+    old = (paths.DATA, paths.SNAPSHOTS, qw.QFileDialog.getSaveFileName, mw.choose)
+    tmp = Path(tempfile.mkdtemp())
+    asked = []
+    try:
+        app, win, bus = _main_window(tmp)
+        assert not win.bt_rec.isEnabled()                              # nothing to record offline
+        win.connect_now(demo_variant="21")
+        assert _wait(app, lambda: win.ctx.connected and win.rec is not None, 10)
+        assert win.bt_rec.isEnabled() and not win.bt_rec_save.isEnabled() and not win.rec.recording
+        win.toggle_record()
+        assert _wait(app, lambda: win.rec.n_samples >= 4, 10)
+        assert win.bt_rec.property("active") == "true" and "REC" in win.bt_rec.text()
+        win.do_stop()
+        win.toggle_record()                                            # pause
+        n = win.rec.n_samples
+        _wait(app, lambda: False, 0.8)
+        assert win.rec.n_samples == n and win.bt_rec_save.isEnabled()
+        win.toggle_record()                                            # continue, same session
+        assert _wait(app, lambda: win.rec.n_samples > n + 2, 10)
+        target = tmp / "out" / "s.csv"
+        target.parent.mkdir()
+        qw.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(target), ""))
+        assert win.save_recording() and target.exists() and not win.rec.unsaved
+        cols, rows = _read_rec(target)
+        ev = [x[2] for x in rows if x[2]]
+        assert ev.count("REC STOP") == 1 and "REC START (part 2)" in ev and "CMD STOP (decelerate)" in ev
+        assert win.ctx.settings["rec_dir"] == str(target.parent)
+        assert _wait(app, lambda: win.rec.unsaved, 5)                  # still recording -> unsaved again
+        mw.choose = lambda p, t, text, o, d=0: (asked.append(text), 2)[1]      # Cancel
+        win.disconnect_now()
+        assert bus.is_connected and win.rec is not None and len(asked) == 1
+        mw.choose = lambda p, t, text, o, d=0: (asked.append(text), 1)[1]      # Throw it away
+        win.disconnect_now()
+        assert _wait(app, lambda: not bus.is_connected and win.rec is None, 5), "recording kept after disconnect"
+        assert not win.bt_rec.isEnabled() and len(asked) == 2
+        bus.shutdown()
+    finally:
+        paths.DATA, paths.SNAPSHOTS, qw.QFileDialog.getSaveFileName, mw.choose = old
+
+
+def test_light_theme_switch():
+    """Light theme: no dark colour left in the stylesheet, and the window rebuilds both ways."""
+    from uvfd.ui import theme as th
+    old = (paths.DATA, paths.SNAPSHOTS)
+    try:
+        th.apply("light")
+        css = th.stylesheet()
+        for dark in set(th.DARK.values()) - set(th.LIGHT.values()):
+            assert dark.lower() not in css.lower(), dark
+        th.apply("dark")
+        app, win, bus = _main_window(Path(tempfile.mkdtemp()))
+        win.switch_theme()
+        assert th.name() == "light" and win.ctx.settings["theme"] == "light"
+        assert th.LIGHT["BG"] in app.styleSheet() and win.bt_theme.toolTip() == "Темна тема"
+        win.connect_now(demo_variant="21")
+        assert _wait(app, lambda: win.ctx.connected, 10)
+        win.switch_theme()
+        assert th.name() == "dark" and win.bt_rec.isEnabled() and win.ctx.connected
+        bus.shutdown()
+    finally:
+        th.apply("dark")
+        paths.DATA, paths.SNAPSHOTS = old
+
+
 def test_version_compare():
     from uvfd.updater import is_newer
     assert is_newer("1.10.0", "1.9.0")

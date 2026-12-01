@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap, QPen, QLinearGradient
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                QStyle, QStyledItemDelegate, QStyleOptionComboBox, QStylePainter, QWidget)
@@ -138,6 +138,36 @@ def search_box(placeholder: str) -> QLineEdit:
     p.end()
     e.addAction(QIcon(ico), QLineEdit.LeadingPosition)
     return e
+
+
+def theme_icon(sun: bool, size: int = 18) -> QIcon:
+    """Sun (switch to light) or moon (switch to dark), drawn in the muted text colour."""
+    import math
+    dpr = 3
+    pm = QPixmap(size * dpr, size * dpr)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.scale(dpr, dpr)
+    col = th.qc(th.MUTED)
+    c = size / 2
+    if sun:
+        p.setPen(Qt.NoPen)
+        p.setBrush(col)
+        p.drawEllipse(QPointF(c, c), size * 0.2, size * 0.2)
+        p.setPen(QPen(col, size * 0.09, Qt.SolidLine, Qt.RoundCap))
+        for k in range(8):
+            a = math.pi * k / 4
+            p.drawLine(QPointF(c + math.cos(a) * size * 0.33, c + math.sin(a) * size * 0.33),
+                       QPointF(c + math.cos(a) * size * 0.45, c + math.sin(a) * size * 0.45))
+    else:
+        disc = QPainterPath()
+        disc.addEllipse(QPointF(c, c), size * 0.38, size * 0.38)
+        bite = QPainterPath()
+        bite.addEllipse(QPointF(c + size * 0.2, c - size * 0.16), size * 0.32, size * 0.32)
+        p.fillPath(disc.subtracted(bite), col)
+    p.end()
+    return QIcon(pm)
 
 
 def app_icon(size: int = 256) -> QIcon:
