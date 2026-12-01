@@ -263,16 +263,6 @@ class MainWindow(QMainWindow):
         self.bt_disconnect.clicked.connect(self.disconnect_now)
         nh.addSpacing(6)
         nh.addWidget(self.bt_disconnect)
-        nh.addSpacing(10)
-        nh.addWidget(vsep())
-        nh.addSpacing(10)
-        self.bt_rec = btn("●  REC", "rec", tr("rec_tip"))
-        self.bt_rec.setMinimumWidth(126)
-        self.bt_rec.clicked.connect(self.toggle_record)
-        nh.addWidget(self.bt_rec)
-        self.bt_rec_save = btn("⤓  " + tr("rec_save"), "small")
-        self.bt_rec_save.clicked.connect(self.save_recording)
-        nh.addWidget(self.bt_rec_save)
         nh.addStretch(1)
         self.conn_stack.addWidget(on)
         h.addWidget(self.conn_stack)
@@ -318,6 +308,7 @@ class MainWindow(QMainWindow):
         m = QMenu(self)
         m.addAction(tr("conn_help"), self.open_connect_help)
         m.addAction(tr("bios_window"), self.open_bios)
+        m.addAction(tr("rec_open_menu"), self.open_recording)
         m.addAction(tr("prefs"), self.open_prefs)
         m.addSeparator()
         m.addAction(tr("check_updates"), lambda: self.check_updates(manual=True))
@@ -439,6 +430,16 @@ class MainWindow(QMainWindow):
         col.addLayout(grid)
 
         tc = Card(tr("trend"))
+        # REC lives here, in the middle of the screen; Open works without a drive too
+        self.bt_rec = btn("●  REC", "rec", tr("rec_tip"))
+        self.bt_rec.setMinimumWidth(132)
+        self.bt_rec.clicked.connect(self.toggle_record)
+        self.bt_rec_save = btn("⤓  " + tr("rec_save"), "small")
+        self.bt_rec_save.clicked.connect(self.save_recording)
+        self.bt_rec_open = btn("⤒  " + tr("rec_open"), "small", tr("rec_open_tip"))
+        self.bt_rec_open.clicked.connect(self.open_recording)
+        for w in (self.bt_rec, self.bt_rec_save, self.bt_rec_open):
+            tc.head.addWidget(w)
         self.trend = TrendChart(120)
         self.trend.add_series("hz", tr("out_freq"), "Hz", th.ACCENT)
         self.trend.add_series("a", D.MON_BY_KEY["out_a"].title(i18n.lang()), "A", th.BLUE)
@@ -1377,11 +1378,7 @@ class MainWindow(QMainWindow):
         r = self.rec
         if r is None or not r.has_data:
             return False
-        folder = Path(self.ctx.settings.get("rec_dir") or paths.RECORDINGS)
-        if not folder.is_dir():
-            folder = paths.RECORDINGS
-        folder.mkdir(parents=True, exist_ok=True)
-        start = r.saved_path if r.saved_path is not None else folder / r.default_name()
+        start = r.saved_path if r.saved_path is not None else self.rec_folder() / r.default_name()
         fn, _ = QFileDialog.getSaveFileName(self, tr("rec_save_title"), str(start), "CSV (*.csv)")
         if not fn:
             return False
@@ -1398,6 +1395,35 @@ class MainWindow(QMainWindow):
         self.toast(tr("rec_saved", str(path)))
         self.refresh_rec()
         return True
+
+    def rec_folder(self) -> Path:
+        folder = Path(self.ctx.settings.get("rec_dir") or paths.RECORDINGS)
+        if not folder.is_dir():
+            folder = paths.RECORDINGS
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def open_recording(self):
+        """Open a saved recording and look through it (works with or without a drive)."""
+        from PySide6.QtWidgets import QFileDialog
+        from ..recorder import load_recording
+        from .recording_view import RecordingDialog
+        while True:
+            fn, _ = QFileDialog.getOpenFileName(self, tr("rec_open_title"), str(self.rec_folder()),
+                                                "CSV (*.csv);;* (*.*)")
+            if not fn:
+                return
+            try:
+                rec = load_recording(fn)
+            except (OSError, ValueError, UnicodeDecodeError) as e:
+                info(self, tr("rec_open_title"), tr("rec_open_failed", e), warn=True)
+                continue
+            self.ctx.settings["rec_dir"] = str(Path(fn).parent)
+            self.ctx.settings.save()
+            d = RecordingDialog(self, rec)
+            d.exec()
+            if not d.want_other:
+                return
 
     def recording_may_go(self) -> bool:
         """Before the session ends: an unsaved recording is offered for saving once."""

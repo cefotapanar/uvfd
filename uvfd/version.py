@@ -7,7 +7,7 @@ New version: raise VERSION, write CHANGES (newest first), then
 and offers the update.
 """
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 #: GitHub repository the updater reads releases from (must be public).
 REPO = "cefotapanar/uvfd"
@@ -17,14 +17,19 @@ REPO = "cefotapanar/uvfd"
 #: still shows everything.
 CHANGES = {
     "mk": [
-        "Црвено копче REC горе (кога си поврзан): снима сè што се чита од фреквентниот — сите мерења на секои "
+        "„Нова верзија“ сега е напишано правилно, со македонски букви.",
+        "„Отвори…“ до „Зачувај како…“ (и во менито ☰): зачувана снимка се отвора во прозорец — секое мерење "
+        "во своја лента со своја скала, паузите засенчени, курсор што ги чита сите вредности, листа на настани "
+        "(клик = оди таму), зум со тркалце. Работи и без поврзан фреквентен.",
+        "REC, „Зачувај како…“ и „Отвори…“ се сега во картичката Тренд — горната лента беше претесна.",
+        "(1.5.0) Црвено копче REC горе (кога си поврзан): снима сè што се чита од фреквентниот — сите мерења на секои "
         "~250 ms, командите, зададените Hz, параметрите, грешките и прекините на врската. Снимката е само во "
         "меморија. Пак REC = пауза; следниот REC продолжува во истата снимка и паузата е обележана.",
-        "„Зачувај како…“ ја запишува целата снимка од сесијата во една CSV датотека (стандардно во data\\recordings), "
+        "(1.5.0) „Зачувај како…“ ја запишува целата снимка од сесијата во една CSV датотека (стандардно во data\\recordings), "
         "со опис на секоја колона — подготвена за анализа. Со „Прекини“ снимката се брише; ако не е зачувана, "
         "прво прашува.",
-        "Светла тема: копчето сонце/месечина до MK/EN. Изборот се памети.",
-        "Старото копче „Сними“ во Трендот (пишуваше директно на диск) е заменето со REC.",
+        "(1.5.0) Светла тема: копчето сонце/месечина до MK/EN. Изборот се памети.",
+        "(1.5.0) Старото копче „Сними“ во Трендот (пишуваше директно на диск) е заменето со REC.",
         "(1.4.0) Програмата сега ги знае BIOS верзиите 18, 21, 712 и 20000 од вистински фреквентни (со нивните "
         "скенирања) — не се прикажуваат како нови. Основна е 18, најосновната.",
         "(1.4.0) ДЕМО (симулираниот фреквентен) повеќе не се запишува во BIOS верзиите; лажната BIOS 502 од ДЕМО "
@@ -57,15 +62,20 @@ CHANGES = {
         "категории со пребарување, Read/Load на сите параметри, следење на BIOS верзии.",
     ],
     "en": [
-        "Red REC button at the top (while connected): records everything read from the drive — every "
+        "“Нова верзија” (new version) is now spelled correctly, with Macedonian letters.",
+        "“Open…” next to “Save as…” (and in the ☰ menu): a saved recording opens in a window — every "
+        "measurement in its own lane on its own scale, pauses shaded, a cursor that reads every value, the event "
+        "list (click = go there), wheel zoom. Works without a drive connected.",
+        "REC, “Save as…” and “Open…” now sit in the Trend card — the top bar was too narrow.",
+        "(1.5.0) Red REC button at the top (while connected): records everything read from the drive — every "
         "measurement each ~250 ms, the commands, the Hz setpoint, parameters, faults and link drops. The "
         "recording lives in memory only. REC again = pause; the next REC continues the same recording, the "
         "pause is marked.",
-        "“Save as…” writes the whole session's recording to one CSV file (data\\recordings by default), with "
+        "(1.5.0) “Save as…” writes the whole session's recording to one CSV file (data\\recordings by default), with "
         "every column described — ready for analysis. “Disconnect” throws it away; if it is not saved, it "
         "asks first.",
-        "Light theme: the sun/moon button next to MK/EN. The choice is remembered.",
-        "The old “Record” button in Trend (it wrote straight to disk) is replaced by REC.",
+        "(1.5.0) Light theme: the sun/moon button next to MK/EN. The choice is remembered.",
+        "(1.5.0) The old “Record” button in Trend (it wrote straight to disk) is replaced by REC.",
         "(1.4.0) The program now knows BIOS versions 18, 21, 712 and 20000 from real drives (with their scans) — "
         "they no longer show as new. The base is 18, the most basic one.",
         "(1.4.0) DEMO (the simulated drive) is no longer recorded as a BIOS version; the fake BIOS 502 from DEMO "

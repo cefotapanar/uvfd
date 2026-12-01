@@ -19,7 +19,9 @@ as rows of their own. `pandas.read_csv(path, comment="#")` reads it.
 
 from __future__ import annotations
 
+import csv
 import time
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -232,3 +234,86 @@ class SessionRecorder:
     def default_name(self) -> str:
         tag = self.meta.get("file_tag") or "drive"
         return "uvfd_%s_%s.csv" % (tag, datetime.fromtimestamp(self.t0).strftime("%Y%m%d_%H%M"))
+
+
+# ================================================================ reading a saved file
+
+@dataclass
+class LoadedRecording:
+    """A saved session file, ready to look at."""
+    path: Path
+    header: list = field(default_factory=list)       # header lines, without "# "
+    meta: dict = field(default_factory=dict)         # "drive", "link", "recorded", "saved", ...
+    columns: list = field(default_factory=list)
+    t: list = field(default_factory=list)            # t_s of every sample row
+    clock: list = field(default_factory=list)
+    status: list = field(default_factory=list)
+    series: dict = field(default_factory=dict)       # column -> [float | None] per sample
+    events: list = field(default_factory=list)       # (t_s, clock, text)
+    pauses: list = field(default_factory=list)       # (REC STOP t_s, next REC START t_s)
+
+    @property
+    def span(self) -> tuple[float, float]:
+        if not self.t:
+            return 0.0, 1.0
+        return self.t[0], max(self.t[-1], self.t[0] + 1.0)
+
+
+def _num(s: str):
+    if s == "":
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def load_recording(path) -> LoadedRecording:
+    """Reads a file written by SessionRecorder.write. ValueError if it is something else."""
+    path = Path(path)
+    rec = LoadedRecording(path=path)
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        body = []
+        for line in f:
+            if line.startswith("#"):
+                text = line[1:].rstrip("\r\n")
+                rec.header.append(text[1:] if text.startswith(" ") else text)
+            elif line.strip():
+                body.append(line)
+    rows = csv.reader(body)
+    try:
+        rec.columns = next(rows)
+    except StopIteration:
+        raise ValueError("empty file")
+    if rec.columns[:3] != ["t_s", "time", "event"]:
+        raise ValueError("no t_s / time / event columns")
+    for h in rec.header:
+        k, sep, v = h.partition(": ")
+        if sep and k and not k.startswith(" "):
+            rec.meta[k.strip()] = v.strip()
+    numeric = [c for c in rec.columns[3:] if c != "status"]
+    idx = {c: rec.columns.index(c) for c in rec.columns}
+    for c in numeric:
+        rec.series[c] = []
+    stop_at = None
+    for row in rows:
+        if len(row) < 3:
+            continue
+        t = _num(row[0])
+        if t is None:
+            continue
+        if row[2]:
+            rec.events.append((t, row[1], row[2]))
+            if row[2].startswith("REC STOP"):
+                stop_at = t
+            elif row[2].startswith("REC START") and stop_at is not None:
+                rec.pauses.append((stop_at, t))
+                stop_at = None
+            continue
+        row = row + [""] * (len(rec.columns) - len(row))
+        rec.t.append(t)
+        rec.clock.append(row[1])
+        rec.status.append(row[idx["status"]] if "status" in idx else "")
+        for c in numeric:
+            rec.series[c].append(_num(row[idx[c]]))
+    return rec

@@ -276,8 +276,8 @@ QProgressBar {{ background: {RAISED}; border: 0; border-radius: 4px; height: 8px
 QProgressBar::chunk {{ background: {ACCENT}; border-radius: 4px; }}
 
 QCheckBox {{ spacing: 8px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid {BORDER}; background: {SURFACE2}; }}
-QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{_CHECK}"); }}
+QCheckBox::indicator, QListView::indicator {{ width: 16px; height: 16px; border-radius: 5px; border: 1px solid {BORDER}; background: {SURFACE2}; }}
+QCheckBox::indicator:checked, QListView::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{_CHECK}"); }}
 QCheckBox::indicator:disabled {{ background: {BG}; border-color: {BORDER_SOFT}; }}
 QRadioButton {{ spacing: 9px; }}
 QRadioButton::indicator {{ width: 16px; height: 16px; border-radius: 9px; border: 1px solid {RADIO_BORDER}; background: {SURFACE2}; }}

@@ -734,6 +734,100 @@ def test_light_theme_switch():
         paths.DATA, paths.SNAPSHOTS = old
 
 
+def test_mk_texts_have_no_russian_or_bulgarian_letters():
+    """1.5.0 showed "Нова верзия" - the Macedonian texts must use the Macedonian alphabet only."""
+    import re
+    from uvfd import i18n
+    bad = re.compile("[яющъыэёйьіїєўћђЯЮЩЪЫЭЁЙЬІЇЄЎЋЂ]")
+    wrong = {k: v[0] for k, v in i18n.T.items() if bad.search(v[0])}
+    assert not wrong, wrong
+    for f in list((ROOT / "uvfd").rglob("*.py")) + [ROOT / "README.md"]:
+        found = bad.findall(f.read_text(encoding="utf-8"))
+        assert not found, (f.name, found)
+
+
+def _saved_session():
+    from uvfd.recorder import SessionRecorder
+    r = SessionRecorder(CAT, {"app": "1.5.1", "link": "COM5 9600 8N2 #1", "drive": "model 209 · BIOS 21"}, t0=1000.0)
+    r.values({"P0-17": 100}, "connect")
+    r.start(t=1000.5)
+    for k in range(40):
+        r.sample(D.Snapshot(t=1001.0 + k * 0.25, ok=True, status=D.ST_FWD, fault=4 if k == 20 else 0,
+                            u0={0: 100 * k, 1: 5000, 2: 5400 - k, 4: 1000 + k, 6: 65036}))
+    r.stop(t=1011.0)
+    r.start(t=1030.0)
+    for k in range(4):
+        r.sample(D.Snapshot(t=1030.25 + k * 0.25, ok=True, status=D.ST_STOP, u0={0: 0, 2: 5400}))
+    out = Path(tempfile.mkdtemp()) / "uvfd_m209_bios21.csv"
+    r.write(out)
+    return out
+
+
+def test_load_recording_roundtrip():
+    from uvfd.recorder import load_recording
+    rec = load_recording(_saved_session())
+    assert rec.meta["drive"] == "model 209 · BIOS 21" and rec.meta["app"] == "UVFD 1.5.1"
+    assert len(rec.t) == 44 and rec.t[0] == 1.0 and rec.status[0] == "FWD" and rec.status[-1] == "STOP"
+    assert rec.series["run_hz"][4] == 4.0 and rec.series["out_a"][0] == 10.0 and rec.series["torque"][0] == -50.0
+    assert rec.series["fault"][20] == 4.0 and rec.series["pid_fb"][0] is None
+    assert len(rec.pauses) == 1 and abs(rec.pauses[0][0] - 11.0) < 1e-6 and abs(rec.pauses[0][1] - 30.0) < 1e-6
+    texts = [e[2] for e in rec.events]
+    assert texts[0] == "REC START (part 1)" and any(x.startswith("FAULT E-04") for x in texts)
+    assert any(x.startswith("PARAM P0-17=10.0 s") for x in texts)
+    bad = Path(tempfile.mkdtemp()) / "x.csv"
+    bad.write_text("a,b,c\n1,2,3\n", encoding="utf-8")
+    try:
+        load_recording(bad)
+        raise AssertionError("a foreign CSV was accepted")
+    except ValueError:
+        pass
+
+
+def test_open_recording_window():
+    """Open... -> file dialog -> the viewer; it paints, zooms, follows events, and 'Open another' loops."""
+    import PySide6.QtWidgets as qw
+    import uvfd.ui.recording_view as rv
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    old = (paths.DATA, paths.SNAPSHOTS, qw.QFileDialog.getOpenFileName, rv.RecordingDialog.exec)
+    f = _saved_session()
+    shown = []
+    try:
+        app, win, bus = _main_window(Path(tempfile.mkdtemp()))
+        answers = [str(f), str(f), ""]
+        qw.QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (answers.pop(0), ""))
+
+        def fake_exec(dlg):
+            shown.append(dlg)
+            dlg.show()
+            app.processEvents()
+            img = dlg.grab()
+            assert not img.isNull()
+            c = dlg.chart
+            assert c.keys[:2] == ["run_hz", "set_hz"] and "out_a" in c.keys
+            dlg.goto_event(0)
+            assert c.cursor is not None
+            x0, x1 = c.x0, c.x1
+            pos = QPointF(c.width() / 2, c.height() / 2)
+            c.wheelEvent(QWheelEvent(pos, c.mapToGlobal(pos), QPoint(), QPoint(0, 240), Qt.NoButton,
+                                     Qt.NoModifier, Qt.NoScrollPhase, False))
+            assert c.x1 - c.x0 < x1 - x0
+            c.grab()
+            c.reset_view()
+            dlg.cb_params.setChecked(True)
+            assert dlg.events.rowCount() > 3
+            if len(shown) == 1:
+                dlg.open_other()                 # -> the file dialog again
+            return 1
+        rv.RecordingDialog.exec = fake_exec
+        win.open_recording()
+        assert len(shown) == 2 and answers == [""]
+        assert win.ctx.settings["rec_dir"] == str(f.parent)
+        bus.shutdown()
+    finally:
+        paths.DATA, paths.SNAPSHOTS, qw.QFileDialog.getOpenFileName, rv.RecordingDialog.exec = old
+
+
 def test_version_compare():
     from uvfd.updater import is_newer
     assert is_newer("1.10.0", "1.9.0")
