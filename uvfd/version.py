@@ -7,7 +7,7 @@ New version: raise VERSION, write CHANGES (newest first), then
 and offers the update.
 """
 
-VERSION = "1.6.2"
+VERSION = "1.6.3"
 
 #: GitHub repository the updater reads releases from (must be public).
 REPO = "cefotapanar/uvfd"
@@ -17,7 +17,11 @@ REPO = "cefotapanar/uvfd"
 #: still shows everything.
 CHANGES = {
     "mk": [
-        "„Печати“ сега прави мало ливче за вратичката на орманот (околу 12 cm широко, горе на страницата, "
+        "Ливчето ги има и параметрите на моторот (P1-01…P1-05), носачот и рампите (P0-15, P0-17, P0-18) — "
+        "нивната фабричка вредност зависи од моделот, па порано не се ни појавуваа.",
+        "Вредностите што ги помести само P0-22 = 1 (на пр. 5.00 Hz сега 50.0 Hz — никој не ги менувал) се "
+        "обележани во изборот за печатење и стандардно не се штиклирани.",
+        "(1.6.2) „Печати“ сега прави мало ливче за вратичката на орманот (околу 12 cm широко, горе на страницата, "
         "со линија за сечење): „Параметри:“ и табела Параметар | Фабрички | Подесено | Опис. Пред печатење "
         "се отштиклира што не треба на ливчето. Порано излегуваа десетици страни.",
         "(1.6.1) Поправено: „Брзина ≈“ на фреквентни со P0-22 = 1 (0.1 Hz) покажуваше 10 пати повеќе вртежи "
@@ -83,7 +87,11 @@ CHANGES = {
         "категории со пребарување, Read/Load на сите параметри, следење на BIOS верзии.",
     ],
     "en": [
-        "“Print” now makes a small slip for the cabinet door (about 12 cm wide, at the top of the page, with a "
+        "The slip now also has the motor nameplate (P1-01…P1-05), the carrier and the ramps (P0-15, P0-17, "
+        "P0-18) — their factory value depends on the model, so they did not show at all before.",
+        "Values only P0-22 = 1 moved (e.g. 5.00 Hz now reading 50.0 Hz — nobody changed them) are marked in "
+        "the print picker and start unticked.",
+        "(1.6.2) “Print” now makes a small slip for the cabinet door (about 12 cm wide, at the top of the page, with a "
         "line to cut along): “Parameters:” and a Parameter | Default | Set | Description table. Before printing, "
         "untick what does not belong on it. It used to print dozens of pages.",
         "(1.6.1) Fixed: “Speed ≈” on drives with P0-22 = 1 (0.1 Hz) showed ten times the rpm (105840 instead of "

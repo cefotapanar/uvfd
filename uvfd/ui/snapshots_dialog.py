@@ -237,7 +237,7 @@ class SnapshotsDialog(QDialog):
         if not s:
             return
         factory = ((self.ctx.fw.versions.get(str(s.bios)) or {}).get("factory") or {})
-        rows = printing.changed_rows(self.ctx.cat, s.values, lambda p: factory.get(p.code, p.default))
+        rows = printing.slip_rows(self.ctx.cat, s.values, lambda p: factory.get(p.code, p.default))
         d = s.drive or {}
         meta = [tr("print_profile", s.name),
                 "  ·  ".join(x for x in ("BIOS %s" % s.bios,

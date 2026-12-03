@@ -55,7 +55,39 @@ def changed_rows(cat, values: dict, factory_of) -> list[tuple[Param, int, int]]:
     return out
 
 
+# Settings whose factory value depends on the drive size, so "changed" cannot be told - but they
+# belong on a slip whatever they are: the motor nameplate, the carrier and the ramps.
+ALWAYS = ("P0-15", "P0-17", "P0-18", "P1-01", "P1-02", "P1-03", "P1-04", "P1-05")
+
+
+def slip_rows(cat, values: dict, factory_of) -> list[tuple[Param, int, int | None, str]]:
+    """What can go on the slip: (param, value, factory or None, kind).
+
+    kind "changed" - differs from factory; "always" - factory depends on the model (see ALWAYS);
+    "p022" - the same number as the factory, only P0-22 = 1 moved its decimal point (5.00 Hz now
+    reads 50.0 Hz) - nobody set it, so it starts unticked."""
+    p022 = values.get("P0-22", 2)
+    out = []
+    for p in cat.params:
+        raw = values.get(p.code)
+        if raw is None or p.ro or p.composite or p.g == 0x0D:
+            continue
+        f0 = factory_of(p)
+        if f0 is None:
+            if p.code in ALWAYS:
+                out.append((p, raw, None, "always"))
+            continue
+        f = p.factory_at(f0, p022)
+        if to_signed(p, raw) == to_signed(p, f):
+            continue
+        shifted = p022 == 1 and p.follows_p022 and raw == f0
+        out.append((p, raw, f, "p022" if shifted else "changed"))
+    return out
+
+
 def value_text(p: Param, raw, dec: int) -> str:
+    if raw is None:
+        return "—"
     if p.options:
         return str(raw)
     return p.fmt(raw, True, dec)
@@ -71,7 +103,8 @@ def sheet_rows(rows, values: dict) -> list[tuple[str, str, str, str]]:
     """(parameter, factory, set, description) as printed."""
     p022 = values.get("P0-22", 2)
     out = []
-    for p, raw, f in rows:
+    for row in rows:
+        p, raw, f = row[:3]
         dec = p.dec_at(p022)
         out.append((p.code, value_text(p, f, dec), value_text(p, raw, dec), describe(p, raw)))
     return out
@@ -189,16 +222,20 @@ class PickDialog:
         t.setHorizontalHeaderLabels([tr("sheet_param"), tr("sheet_factory"), tr("sheet_set"), tr("sheet_desc")])
         t.setEditTriggers(QAbstractItemView.NoEditTriggers)
         for n, (code, fac, val, desc) in enumerate(sheet_rows(rows, values)):
+            kind = rows[n][3] if len(rows[n]) > 3 else "changed"
             a = QTableWidgetItem(code)
             a.setFlags(a.flags() | Qt.ItemIsUserCheckable)
-            a.setCheckState(Qt.Checked)
+            a.setCheckState(Qt.Unchecked if kind == "p022" else Qt.Checked)
             a.setFont(th.font(9, 700, tabular=True))
             t.setItem(n, 0, a)
-            for k, txt in enumerate((fac, val, desc), start=1):
+            note = {"p022": tr("pick_p022"), "always": tr("pick_always")}.get(kind, "")
+            for k, txt in enumerate((fac, val, desc + (("   · " + note) if note else "")), start=1):
                 it = QTableWidgetItem(txt)
                 if k == 2:
-                    it.setForeground(th.qc(th.AMBER))
+                    it.setForeground(th.qc(th.AMBER if kind != "p022" else th.FAINT))
                     it.setFont(th.font(9, 700, tabular=True))
+                elif k == 3 and note:
+                    it.setToolTip(note)
                 t.setItem(n, k, it)
         h = t.horizontalHeader()
         for k in range(3):

@@ -991,6 +991,20 @@ def test_signed_power_and_impossible_temperature():
         paths.DATA, paths.SNAPSHOTS = old
 
 
+def test_slip_marks_p022_shifts_and_keeps_the_motor():
+    """The spindle profile: P2-02 = 500 is the factory 5.00 Hz moved by P0-22 (not a change), and the
+    motor nameplate (factory depends on the model) must be on the slip anyway."""
+    from uvfd.ui import printing
+    vals = {"P0-22": 1, "P0-10": 4000, "P2-02": 500, "P1-03": 800, "P1-04": 4000, "P1-05": 24000,
+            "P0-17": 100, "P8-00": 200}
+    kinds = {p.code: k for p, _, _, k in printing.slip_rows(CAT, vals, lambda p: p.default)}
+    assert kinds["P0-10"] == "changed" and kinds["P0-22"] == "changed"
+    assert kinds["P2-02"] == "p022" and kinds["P8-00"] == "p022"
+    assert kinds["P1-03"] == "always" and kinds["P1-05"] == "always" and kinds["P0-17"] == "always"
+    lines = {x[0]: x for x in printing.sheet_rows(printing.slip_rows(CAT, vals, lambda p: p.default), vals)}
+    assert lines["P1-04"][1] == "—" and lines["P1-04"][2] == "400.0 Hz"
+
+
 def test_version_compare():
     from uvfd.updater import is_newer
     assert is_newer("1.10.0", "1.9.0")

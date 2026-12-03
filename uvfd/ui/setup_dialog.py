@@ -586,7 +586,7 @@ class SetupDialog(QDialog):
         from . import printing
         from .drive_panel import label_summary
         ident = self.ctx.identity or D.Identity()
-        rows = printing.changed_rows(self.ctx.cat, values, self.factory_base)
+        rows = printing.slip_rows(self.ctx.cat, values, self.factory_base)
         lab = label_summary(self.ctx.fw.model_label(ident.model))
         meta = ["%s %s%s · BIOS %s" % (tr("model_no"), ident.model_text, (" (%s)" % lab) if lab else "",
                                       ident.bios_key),
