@@ -113,7 +113,15 @@ class DrivePanel(QWidget):
         self.vals["rated_v"].setText("—" if rv is None else ("%d V" % rv if 1 <= rv <= 2000 else
                                                              "%s %d" % (tr("code_word"), rv)))
         t = v.get("P7-07")
-        self.vals["igbt"].setText("—" if t is None else "%d °C" % t)
+        if t is not None and t > 32767:
+            t -= 65536
+        if t is None:
+            self.vals["igbt"].setText("—")
+        elif D.temp_plausible(t):
+            self.vals["igbt"].setText("%d °C" % t)
+        else:
+            self.vals["igbt"].setText("<span style='color:%s'>%s</span>" % (th.AMBER, tr("temp_bad", v.get("P7-07"))))
+            self.vals["igbt"].setToolTip(tr("temp_bad_tip"))
         parts = []
         if v.get("P1-01"):
             parts.append("%g kW" % (v["P1-01"] / 10))

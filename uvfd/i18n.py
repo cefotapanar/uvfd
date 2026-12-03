@@ -167,7 +167,7 @@ T = {
     "kpi_power": ("Моќност", "Power"),
     "kpi_torque": ("Момент", "Torque"),
     "kpi_speed": ("Брзина ≈", "Speed ≈"),
-    "kpi_temp": ("Ладилник", "Heatsink"),
+    "kpi_temp": ("IGBT модул", "IGBT module"),
     "kpi_set": ("Зададено", "Setpoint"),
     "approx": ("≈", "≈"),
     "fault_banner": ("ГРЕШКА %s — %s", "FAULT %s — %s"),
@@ -192,6 +192,11 @@ T = {
     "rec_discard": ("Избриши ја", "Throw it away"),
     "rec_open": ("Отвори…", "Open…"),
     "save_profile": ("Зачувај профил", "Save profile"),
+    "temp_bad": ("сензор? (сурово %s)", "sensor? (raw %s)"),
+    "temp_bad_tip": ("Фреквентниот враќа неможна температура — обично прекинат или откачен термистор на "
+                     "ладилникот. Тогаш и вентилаторот што се пали по температура не тргнува.",
+                     "The drive reports an impossible temperature — usually an open or unplugged heatsink "
+                     "thermistor. A fan switched by temperature then never starts either."),
     "save_profile_tip": ("Ги чита сите параметри од фреквентниот и ги зачувува под име — исто како „Прочитај“",
                          "Reads every parameter from the drive and saves them under a name — same as “Read”"),
     "print_btn": ("Печати", "Print"),

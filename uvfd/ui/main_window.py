@@ -867,10 +867,12 @@ class MainWindow(QMainWindow):
             self.gauge.set_value(hz, set_hz, self.bus.max_hz)
             self.gauge.sub = ("%s %.2f Hz" % (tr("setpoint"), set_hz)) if set_hz is not None else ""
             self.gauge.fault = bool(s.fault)
-            for key in ("out_a", "out_v", "dc_bus", "out_kw", "torque", "temp", "set_hz"):
+            for key in ("out_a", "out_v", "dc_bus", "out_kw", "torque", "set_hz"):
                 self.kpi[key].set_value(val(key))
             self.drive_panel.set_dc(val("dc_bus"))
-            rated_hz = (self.ctx.values.get("P1-04") or 5000) / 100.0
+            p104 = self.ctx.cat.get("P1-04")             # its decimals follow P0-22 (400.0 Hz = 4000)
+            raw104 = self.ctx.values.get("P1-04")
+            rated_hz = raw104 / 10 ** p104.dec if raw104 else 50.0
             rated_rpm = self.ctx.values.get("P1-05") or 1450
             if hz is not None and rated_hz > 0:
                 rpm = hz / rated_hz * rated_rpm
@@ -916,6 +918,9 @@ class MainWindow(QMainWindow):
                 raw = u[idx]
                 if m.signed and raw > 32767:
                     raw -= 65536
+                if idx == 11:
+                    lab.setText(self.u0_11_text(raw))
+                    continue
                 dec = D.mon_dec(m, p022)
                 lab.setText(("%.*f" % (dec, raw / 10 ** dec) if dec else str(raw))
                             + (" " + m.unit if m.unit else ""))
@@ -932,7 +937,29 @@ class MainWindow(QMainWindow):
             self.ctx.absent.difference_update(k for k, v in vals.items() if v is not None)
         self.apply_values(vals)
 
+    def u0_11_text(self, raw: int) -> str:
+        """Temperature when it agrees with P7-07, otherwise the AI3 voltage it is on BIOS 21."""
+        t = self.igbt_temp()
+        if D.temp_plausible(raw) and t is not None and abs(raw - t) <= 15:
+            return "%d °C" % raw
+        return "%.2f V (AI3)" % (raw / 100.0)
+
+    def igbt_temp(self):
+        t = self.ctx.values.get("P7-07")
+        if t is not None and t > 32767:
+            t -= 65536
+        return t
+
     def apply_values(self, vals: dict):
+        if "P7-07" in vals:                    # the temperature tile: P7-07, read with the basics
+            t, tile = self.igbt_temp(), self.kpi["temp"]
+            if t is None or D.temp_plausible(t):
+                tile.set_value(t)
+                tile.setToolTip("")
+            else:                              # an open sensor reads e.g. 64848 - not heat
+                tile.val.setText("?")
+                tile.minmax.setText(tr("temp_bad", vals.get("P7-07")))
+                tile.setToolTip(tr("temp_bad_tip"))
         every = "P0-22" in vals                 # the decimal point of every Hz field moved
         for code, ed in self.basic_editors.items():
             raw = vals.get(code) if code in vals else (self.ctx.values.get(code) if every else None)

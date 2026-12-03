@@ -221,6 +221,8 @@ class SimDrive:
             g = hi - 0xF0
             if g == 0x0F:
                 return None              # PP / PF is not reachable
+            if (g, lo) == (7, 7) and (g, lo) in self.ram:
+                return int(round(getattr(self, "temp", self.ram[(g, lo)])))   # IGBT temperature, live
             return self.ram.get((g, lo))
         if hi == 0x70:
             return self.u0(lo)

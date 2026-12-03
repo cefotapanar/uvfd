@@ -57,13 +57,17 @@ MONITOR = [
     Mon(2, "dc_bus", "DC напон", "DC bus voltage", 1, "V"),
     Mon(3, "out_v", "Излезен напон", "Output voltage", 0, "V"),
     Mon(4, "out_a", "Излезна струја", "Output current", 2, "A"),
-    Mon(5, "out_kw", "Излезна моќност", "Output power", 1, "kW"),
+    Mon(5, "out_kw", "Излезна моќност", "Output power", 1, "kW", True),       # < 0 when it brakes / idles
     Mon(6, "torque", "Вртежен момент", "Output torque", 1, "%", True),
     Mon(7, "di", "DI влезови", "DI inputs"),
     Mon(8, "do", "DO излези", "DO outputs"),
     Mon(9, "ai1", "AI1 напон", "AI1 voltage", 2, "V", True),
     Mon(10, "ai2", "AI2 напон", "AI2 voltage", 2, "V", True),
-    Mon(11, "temp", "Температура на ладилник", "Heatsink temperature", 0, "°C"),
+    # The WSTG600 manual calls U0-11 the radiator temperature, but BIOS 21 (model 209) returns the
+    # keypad potentiometer (AI3) in 0.01 V there - -687 next to U0-23 = -6.882 V. The temperature on
+    # the screen comes from P7-07 (IGBT module), which reads right on every drive seen so far.
+    Mon(11, "u0_11", "U0-11 (AI3 напон или температура, по BIOS)", "U0-11 (AI3 voltage or temperature, by BIOS)",
+        0, "", True),
     Mon(12, "count", "Бројач", "Count value"),
     Mon(13, "length", "Должина", "Length", 0, "m"),
     Mon(14, "load_speed", "Брзина на товар", "Load speed"),
@@ -88,6 +92,13 @@ MONITOR = [
     Mon(37, "pf_angle", "Агол на фактор на моќност", "Power factor angle", 1, "°"),
 ]
 MON_BY_KEY = {m.key: m for m in MONITOR}
+
+
+TEMP_RANGE = (-30, 150)          # a heatsink / IGBT reading outside this is a sensor fault, not heat
+
+
+def temp_plausible(t) -> bool:
+    return t is not None and TEMP_RANGE[0] <= t <= TEMP_RANGE[1]
 
 
 def mon_dec(m: "Mon", p022=2, pd06=0) -> int:

@@ -866,7 +866,7 @@ def test_p022_drive_in_the_window():
         app, win, bus = _main_window(Path(tempfile.mkdtemp()))
         sim = SimDrive(CAT, "21")
         for (g, i), v in {(0, 22): 1, (0, 10): 4000, (0, 12): 4000, (0, 14): 0, (1, 4): 4000, (0, 8): 1000,
-                          (0, 17): 10, (0, 18): 10}.items():
+                          (0, 17): 10, (0, 18): 10, (1, 5): 24000}.items():
             sim.ram[(g, i)] = sim.eeprom[(g, i)] = v
         bus.sim = sim
         win.connect_now(demo_variant="21")
@@ -881,6 +881,7 @@ def test_p022_drive_in_the_window():
         sim.cmd = D.CMD_FWD                                     # runs to P0-08 = 1000 = 100.0 Hz
         assert _wait(app, lambda: win.kpi["set_hz"].val.text() == "100.00", 5), win.kpi["set_hz"].val.text()
         assert _wait(app, lambda: abs(win.gauge.value - 100.0) < 1, 10), win.gauge.value   # not 10.0
+        assert _wait(app, lambda: win.kpi["rpm"].val.text() == "6000", 5), win.kpi["rpm"].val.text()  # not 60000
         sim.cmd = D.CMD_STOP
         bus.shutdown()
     finally:
@@ -940,6 +941,33 @@ def test_write_lowers_limits_in_any_order():
         res = e.value
     assert all(r.status == "ok" for r in res), [(r.code, r.status) for r in res]
     assert (sim.ram[(0, 10)], sim.ram[(0, 12)], sim.ram[(0, 14)]) == (4000, 4000, 1000)
+
+
+def test_signed_power_and_impossible_temperature():
+    """A drive with no motor reported power 65535 (-0.1 kW) and heatsink 64848 - shown as is before."""
+    old = (paths.DATA, paths.SNAPSHOTS)
+    try:
+        app, win, bus = _main_window(Path(tempfile.mkdtemp()))
+        win.connect_now(demo_variant="21")
+        assert _wait(app, lambda: win.ctx.connected, 10)
+        s = D.Snapshot(t=time.time(), ok=True, status=D.ST_FWD, fault=0,
+                       u0={0: 17640, 1: 17640, 2: 2992, 3: 102, 4: 0, 5: 65535, 6: 0, 7: 0, 8: 24, 11: 64848})
+        bus.shutdown()
+        app.processEvents()
+        win.ctx.values["P7-07"] = 26
+        win.on_snapshot(s)
+        assert win.kpi["out_kw"].val.text() == "-0.1"
+        assert win.mon_labels[11].text() == "-6.88 V (AI3)"          # BIOS 21: U0-11 is the keypad pot
+        win.apply_values({"P7-07": 26})
+        assert win.kpi["temp"].val.text() == "26"                      # the tile reads P7-07
+        win.on_snapshot(D.Snapshot(t=time.time(), ok=True, status=D.ST_STOP, u0={11: 31}))
+        assert win.mon_labels[11].text() == "31 °C"                   # a drive where U0-11 is temperature
+        win.ctx.values["P7-07"] = 64848
+        win.apply_values({"P7-07": 64848})
+        assert win.kpi["temp"].val.text() == "?" and "64848" in win.kpi["temp"].minmax.text()
+        assert D.temp_plausible(35) and not D.temp_plausible(-688)
+    finally:
+        paths.DATA, paths.SNAPSHOTS = old
 
 
 def test_version_compare():
