@@ -855,8 +855,29 @@ def test_print_changed_from_factory():
     assert "P0-10" in codes and "P0-22" in codes and "P0-03" in codes
     assert "P0-14" not in codes and "P0-08" not in codes        # 50.0 Hz at 0.1 Hz = factory 50.00 Hz
     assert "P7-10" not in codes                                  # read-only values are not settings
-    html = printing.build_html("T", ["BIOS 21"], rows, vals)
-    assert "400.0 Hz" in html and "50.0 Hz" in html and "AI3 keyboard potentiometer" in html
+    lines = printing.sheet_rows(rows, vals)
+    p10 = next(x for x in lines if x[0] == "P0-10")
+    assert p10[1:3] == ("50.0 Hz", "400.0 Hz") and p10[3] == "Maximum frequency"
+    p03 = next(x for x in lines if x[0] == "P0-03")
+    assert p03[2] == "4" and p03[3].endswith("AI3 keyboard potentiometer")
+    # one small slip, one page - the HTML version made 33 pages of 32 rows
+    import os
+    import re
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtPrintSupport import QPrinter
+    QApplication.instance() or QApplication([])
+    fn = Path(tempfile.mkdtemp()) / "slip.pdf"
+    pr = QPrinter(QPrinter.HighResolution)
+    pr.setOutputFormat(QPrinter.PdfFormat)
+    pr.setOutputFileName(str(fn))
+    assert printing.print_sheet(pr, "Параметри:", "BIOS 21", lines * 1) == 1
+    assert len(re.findall(rb"/Type\s*/Page[^s]", fn.read_bytes())) == 1
+    fn2 = Path(tempfile.mkdtemp()) / "long.pdf"
+    pr2 = QPrinter(QPrinter.HighResolution)
+    pr2.setOutputFormat(QPrinter.PdfFormat)
+    pr2.setOutputFileName(str(fn2))
+    assert printing.print_sheet(pr2, "Параметри:", "", lines * 60) >= 2     # long lists go on
 
 
 def test_p022_drive_in_the_window():

@@ -7,7 +7,7 @@ New version: raise VERSION, write CHANGES (newest first), then
 and offers the update.
 """
 
-VERSION = "1.6.1"
+VERSION = "1.6.2"
 
 #: GitHub repository the updater reads releases from (must be public).
 REPO = "cefotapanar/uvfd"
@@ -17,13 +17,16 @@ REPO = "cefotapanar/uvfd"
 #: still shows everything.
 CHANGES = {
     "mk": [
-        "Поправено: „Брзина ≈“ на фреквентни со P0-22 = 1 (0.1 Hz) покажуваше 10 пати повеќе вртежи "
+        "„Печати“ сега прави мало ливче за вратичката на орманот (околу 12 cm широко, горе на страницата, "
+        "со линија за сечење): „Параметри:“ и табела Параметар | Фабрички | Подесено | Опис. Пред печатење "
+        "се отштиклира што не треба на ливчето. Порано излегуваа десетици страни.",
+        "(1.6.1) Поправено: „Брзина ≈“ на фреквентни со P0-22 = 1 (0.1 Hz) покажуваше 10 пати повеќе вртежи "
         "(105840 наместо 10584 rpm). Вретеното и P1-05 беа во ред — грешката беше само на екранот.",
-        "Температурата горе („IGBT модул“) сега е од P7-07. U0-11, што упатството го вика температура на "
+        "(1.6.1) Температурата горе („IGBT модул“) сега е од P7-07. U0-11, што упатството го вика температура на "
         "ладилник, кај BIOS 21 е всушност напонот на потенциометарот (AI3) — оттаму 64848 °C. Во „Сите "
         "мерења“ U0-11 се прикажува како AI3 напон, или како °C кога се совпаѓа со P7-07.",
-        "Излезната моќност може да е негативна (кочење, без мотор): порано се гледаше 6553.5 kW.",
-        "Неможна температура од сензор се прикажува како „?“ со објаснување, не како број.",
+        "(1.6.1) Излезната моќност може да е негативна (кочење, без мотор): порано се гледаше 6553.5 kW.",
+        "(1.6.1) Неможна температура од сензор се прикажува како „?“ со објаснување, не како број.",
         "(1.6.0) Поправено: фреквентни со P0-22 = 1 (0.1 Hz — потребно над 320 Hz, на пр. вретено од 400 Hz). UVFD "
         "сега ги покажува и запишува сите Hz вредности во 0.1 Hz: мерења, Основни подесувања, Подесувања, "
         "Профили и снимки. Порано покажуваше 40.00 наместо 400.0, а впишано 400 запишуваше 4000.0 Hz.",
@@ -80,13 +83,16 @@ CHANGES = {
         "категории со пребарување, Read/Load на сите параметри, следење на BIOS верзии.",
     ],
     "en": [
-        "Fixed: “Speed ≈” on drives with P0-22 = 1 (0.1 Hz) showed ten times the rpm (105840 instead of "
+        "“Print” now makes a small slip for the cabinet door (about 12 cm wide, at the top of the page, with a "
+        "line to cut along): “Parameters:” and a Parameter | Default | Set | Description table. Before printing, "
+        "untick what does not belong on it. It used to print dozens of pages.",
+        "(1.6.1) Fixed: “Speed ≈” on drives with P0-22 = 1 (0.1 Hz) showed ten times the rpm (105840 instead of "
         "10584). The spindle and P1-05 were fine — only the screen was wrong.",
-        "The temperature at the top (“IGBT module”) now comes from P7-07. U0-11, which the manual calls the "
+        "(1.6.1) The temperature at the top (“IGBT module”) now comes from P7-07. U0-11, which the manual calls the "
         "heatsink temperature, is the keypad potentiometer (AI3) voltage on BIOS 21 — hence 64848 °C. In “All "
         "measurements” U0-11 shows as the AI3 voltage, or as °C when it agrees with P7-07.",
-        "Output power can be negative (braking, no motor): it used to show 6553.5 kW.",
-        "An impossible sensor temperature shows as “?” with an explanation, not as a number.",
+        "(1.6.1) Output power can be negative (braking, no motor): it used to show 6553.5 kW.",
+        "(1.6.1) An impossible sensor temperature shows as “?” with an explanation, not as a number.",
         "(1.6.0) Fixed: drives with P0-22 = 1 (0.1 Hz — needed above 320 Hz, e.g. a 400 Hz spindle). UVFD now "
         "shows and writes every Hz value in 0.1 Hz: live values, Basic settings, Settings, Profiles and "
         "recordings. Before, it showed 40.00 instead of 400.0, and typing 400 wrote 4000.0 Hz.",
