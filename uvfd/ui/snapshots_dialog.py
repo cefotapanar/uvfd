@@ -132,7 +132,7 @@ class SnapshotsDialog(QDialog):
 
     # ---------------------------------------------------------------- list
     def reload(self):
-        self.snaps = store.list_snapshots()
+        self.snaps = store.list_snapshots(self.ctx.settings.get("profile_dirs") or [])
         self.fill_list()
 
     def fill_list(self):

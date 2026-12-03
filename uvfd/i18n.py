@@ -268,7 +268,31 @@ T = {
     "col_unit": ("Ед.", "Unit"),
     "col_factory": ("Фабрички", "Factory"),
     "read_group": ("Прочитај", "Read"),
-    "read_all": ("Прочитај сè", "Read all"),
+    "read_all": ("Прочитај", "Read"),
+    "read_all_tip": ("Ги чита сите параметри од фреквентниот; различните од фабричките се обележуваат со жолто "
+                     "(и бројот по групи лево)",
+                     "Reads every parameter from the drive; those that differ from factory turn amber (counted per "
+                     "group on the left)"),
+    "save_profile_title": ("Зачувај профил", "Save profile"),
+    "profile_filter": ("UVFD профил (*.json)", "UVFD profile (*.json)"),
+    "default_btn": ("Запомни како фабрички", "Remember as factory"),
+    "default_tip": ("Сегашните вредности на фреквентниот стануваат „фабрички“ за неговиот BIOS — со нив се "
+                    "споредува, жолтото и печатењето",
+                    "The drive's current values become the factory values of its BIOS — the reference for amber "
+                    "and the print"),
+    "default_warn": ("ВНИМАНИЕ — сите сегашни вредности на овој фреквентен ќе се земат како ФАБРИЧКИ за BIOS %s.\n\n"
+                     "Точно е само ако фреквентниот сега навистина е на фабрички (нов од кутија или по ресет на "
+                     "фабрички) и ништо уште не е менувано.\n\n"
+                     "Од тогаш жолтото, „Изменети од фабрички“ и печатењето споредуваат со нив, а BIOS знаењето "
+                     "оди и во следната верзија на UVFD.\n\nДа се запомнат?",
+                     "WARNING — every current value of this drive becomes the FACTORY value of BIOS %s.\n\n"
+                     "That is right only if the drive is really at factory now (new from the box or after a "
+                     "factory reset) and nothing has been changed yet.\n\n"
+                     "From then on amber, “Changed from factory” and the print compare with them, and the BIOS "
+                     "knowledge goes into the next UVFD version too.\n\nRemember them?"),
+    "default_yes": ("Запомни", "Remember"),
+    "default_done": ("✓ %d вредности запомнети како фабрички за BIOS %s", "✓ %d values remembered as factory of BIOS %s"),
+    "default_demo": ("ДЕМО — не се запишува", "DEMO — not recorded"),
     "reading": ("Се чита %s…", "Reading %s…"),
     "set_factory": ("Фабричка вредност", "Factory value"),
     "range": ("Опсег", "Range"),

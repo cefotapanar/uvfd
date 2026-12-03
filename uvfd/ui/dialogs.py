@@ -373,7 +373,7 @@ class BiosDialog(Dialog):
             self.status.setText(tr("scan_done", k, len(result), len(self.ctx.fw.diff(k, self.codes()))))
             self.fill()
         elif tag == "read:factory" and k:
-            self.ctx.fw.record_factory(k, {c: v for c, v in result.items() if v is not None})
+            self.ctx.fw.record_factory(k, self.ctx.cat.to_base_resolution(result))
             self.status.setText("✓")
             self.fill()
 

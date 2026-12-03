@@ -120,11 +120,18 @@ def slug(name: str) -> str:
     return (s or "snapshot")[:80]
 
 
-def list_snapshots() -> list[SnapshotFile]:
+def list_snapshots(extra_dirs=()) -> list[SnapshotFile]:
+    """Profiles in data\\snapshots and in every other folder one was saved to with Save as."""
     out = []
-    if not paths.SNAPSHOTS.exists():
-        return out
-    for f in paths.SNAPSHOTS.glob("*.json"):
+    files, seen = [], set()
+    for d in [paths.SNAPSHOTS] + [Path(x) for x in extra_dirs or ()]:
+        if d.is_dir():
+            for f in d.glob("*.json"):
+                key = str(f.resolve()).lower()
+                if key not in seen:
+                    seen.add(key)
+                    files.append(f)
+    for f in files:
         d = _read_json(f, None)
         if not isinstance(d, dict) or d.get("schema") != SNAP_SCHEMA:
             continue
@@ -136,11 +143,18 @@ def list_snapshots() -> list[SnapshotFile]:
     return out
 
 
-def save_snapshot(s: SnapshotFile, overwrite: bool = False) -> Path:
+def save_snapshot(s: SnapshotFile, overwrite: bool = False, target: Path | None = None) -> Path:
+    """`target`: a file the user picked in Save as (already confirmed, so it is overwritten)."""
     paths.SNAPSHOTS.mkdir(parents=True, exist_ok=True)
     if not s.date:
         s.date = now_str()
     s.app = VERSION
+    if target is not None:
+        target = Path(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        _write_json(target, s.to_json())
+        s.path = target
+        return target
     target = s.path if (overwrite and s.path) else paths.SNAPSHOTS / (slug(s.name) + ".json")
     if not overwrite:
         n = 2

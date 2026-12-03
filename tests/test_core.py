@@ -910,31 +910,53 @@ def test_p022_drive_in_the_window():
         paths.DATA, paths.SNAPSHOTS = old
 
 
-def test_settings_save_and_print_read_everything_first():
-    import uvfd.ui.dialogs as dg
+def test_settings_read_save_as_print_and_remember_default():
+    """Settings: opening reads everything; Save profile is a classic Save as that Profiles then lists;
+    Print and Remember-as-factory read everything first; after remembering nothing is 'changed'."""
+    import PySide6.QtWidgets as qw
     import uvfd.ui.printing as pr
+    import uvfd.ui.common as cm
+    from PySide6.QtCore import Qt
     from uvfd.ui.setup_dialog import SetupDialog
-    old = (paths.DATA, paths.SNAPSHOTS, pr.preview, dg.SaveSnapshotDialog.exec)
+    old = (paths.DATA, paths.SNAPSHOTS, pr.preview, qw.QFileDialog.getSaveFileName, cm.choose)
     got = {}
+    tmp = Path(tempfile.mkdtemp())
     try:
-        app, win, bus = _main_window(Path(tempfile.mkdtemp()))
+        app, win, bus = _main_window(tmp)
+        assert not hasattr(win, "bt_read")                     # no Read on the main screen any more
         win.connect_now(demo_variant="21")
         assert _wait(app, lambda: win.ctx.connected, 10)
         pr.preview = lambda parent, title, meta, rows, values: got.update(rows=rows, values=values)
-        dg.SaveSnapshotDialog.exec = lambda self: (got.update(saved=len(self.values)), 0)[1]
+        other = tmp / "elsewhere"
+        qw.QFileDialog.getSaveFileName = staticmethod(lambda *a, **k: (str(other / "vreteno"), ""))
         d = SetupDialog(win, win.ctx)
-        assert d.bt_print.isEnabled() and d.bt_save.isEnabled()
-        d.read_then("setup:print")                         # while the window's first read runs: queued
+        assert not hasattr(d, "bt_read") and d.bt_read_all.isEnabled()
+        assert _wait(app, lambda: d._reading is None and len(win.ctx.values) > 300, 30)   # read all on open
+        win.ctx.values["P0-17"] = 123
+        d.refresh_counts()
+        g0 = next(d.nav.item(i) for i in range(d.nav.count()) if d.nav.item(i).data(Qt.UserRole) == "g0")
+        assert g0.data(Qt.UserRole + 4) >= 1                   # amber count on the group
+        d.read_then("setup:print")
         assert _wait(app, lambda: "rows" in got, 30), "print did not happen"
-        assert len(got["values"]) > 300 and any(r[0].code == "P0-03" for r in got["rows"])
-        assert _wait(app, lambda: not bus.busy(), 20)
+        assert any(r[0].code == "P0-03" for r in got["rows"])
         d.read_then("setup:save")
-        assert _wait(app, lambda: "saved" in got, 30), "save did not happen"
-        assert got["saved"] > 300
+        f = other / "vreteno.json"
+        assert _wait(app, lambda: f.exists(), 30), "Save as did not write"
+        assert win.ctx.settings["profile_dirs"] == [str(other)]
+        names = [x.name for x in store.list_snapshots(win.ctx.settings["profile_dirs"])]
+        assert "vreteno" in names                              # Profiles shows it
+        win.ctx.demo = None                                    # remembering is not offered for DEMO
+        cm.choose = lambda *a, **k: 0                          # the warning: "Remember"
+        d.update_enabled()
+        assert d.bt_default.isEnabled()
+        d.remember_default()
+        bios = win.ctx.identity.bios_key
+        assert _wait(app, lambda: (win.ctx.fw.versions.get(bios) or {}).get("factory"), 30)
+        assert d.count_changed() == 0                          # the drive is now its own factory
         d.done(0)
         bus.shutdown()
     finally:
-        paths.DATA, paths.SNAPSHOTS, pr.preview, dg.SaveSnapshotDialog.exec = old
+        paths.DATA, paths.SNAPSHOTS, pr.preview, qw.QFileDialog.getSaveFileName, cm.choose = old
 
 
 def test_write_lowers_limits_in_any_order():
@@ -1003,6 +1025,38 @@ def test_slip_marks_p022_shifts_and_keeps_the_motor():
     assert kinds["P1-03"] == "always" and kinds["P1-05"] == "always" and kinds["P0-17"] == "always"
     lines = {x[0]: x for x in printing.sheet_rows(printing.slip_rows(CAT, vals, lambda p: p.default), vals)}
     assert lines["P1-04"][1] == "—" and lines["P1-04"][2] == "400.0 Hz"
+
+
+def test_factory_reset_that_does_nothing_is_an_error():
+    """WSTG600 has no 0x1F01 in its manual: a drive that takes the write but keeps every value must
+    report 'did not happen' (with the keypad way), not success."""
+    from uvfd.bus import JobError, job_factory
+    sim, link = sim_link("21")
+    sim.ram[(0, 3)] = sim.eeprom[(0, 3)] = 4
+    sim._initialise = lambda mode: None                  # accepts 0x1F01, resets nothing
+
+    class B:
+        pass
+    b = B()
+    b.link, b.cat = link, CAT
+    b.lang = lambda: "en"
+    try:
+        gen = job_factory(b, D.INIT_FACTORY, None, 0.0, {"P0-03": 4})
+        while True:
+            next(gen)
+    except JobError as e:
+        assert "did NOT happen" in str(e) and "PP-01 = 1" in str(e)
+    else:
+        raise AssertionError("a reset that changed nothing passed")
+    sim2, link2 = sim_link("21")
+    sim2.ram[(0, 3)] = sim2.eeprom[(0, 3)] = 4
+    b.link = link2
+    gen = job_factory(b, D.INIT_FACTORY, None, 0.0, {"P0-03": 4})
+    try:
+        while True:
+            next(gen)
+    except StopIteration as e:
+        assert e.value == D.INIT_FACTORY and sim2.ram[(0, 3)] != 4     # a real reset passes
 
 
 def test_version_compare():

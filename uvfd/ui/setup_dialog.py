@@ -66,8 +66,17 @@ class NavDelegate(QStyledItemDelegate):
         p.setFont(th.font(9.5, 600 if sel else 500))
         p.setPen(th.qc(th.TEXT if sel else th.MUTED))
         count = idx.data(Qt.UserRole + 3)
-        p.drawText(QRectF(x, r.top(), r.right() - x - 34, r.height()), Qt.AlignVCenter | Qt.AlignLeft,
-                   idx.data(Qt.DisplayRole))
+        changed = idx.data(Qt.UserRole + 4) or 0
+        p.drawText(QRectF(x, r.top(), r.right() - x - (70 if changed else 34), r.height()),
+                   Qt.AlignVCenter | Qt.AlignLeft, idx.data(Qt.DisplayRole))
+        if changed:                         # how many in this group differ from factory
+            p.setFont(th.font(8, 800, tabular=True))
+            pill = QRectF(r.right() - 72, r.center().y() - 9, 28, 18)
+            p.setPen(Qt.NoPen)
+            p.setBrush(th.qc(th.AMBER, 40))
+            p.drawRoundedRect(pill, 9, 9)
+            p.setPen(th.qc(th.AMBER))
+            p.drawText(pill, Qt.AlignCenter, str(changed))
         if count is not None:
             p.setFont(th.font(8, 600, tabular=True))
             p.setPen(th.qc(th.FAINT if kind != "changed" or not count else th.AMBER))
@@ -222,18 +231,16 @@ class SetupDialog(QDialog):
         head.addWidget(self.search, 1)
         self.lbl_prog = label("", "Muted")
         head.addWidget(self.lbl_prog)
-        self.bt_read = btn("⟳  " + tr("read_group"), "small")
-        self.bt_read.clicked.connect(self.read_current)
-        self.bt_read_all = btn("⤓  " + tr("read_all"), "small")
+        self.bt_read_all = btn("⟳  " + tr("read_all"), "small", tr("read_all_tip"))
         self.bt_read_all.clicked.connect(self.read_all)
-        head.addWidget(self.bt_read)
-        head.addWidget(self.bt_read_all)
         self.bt_save = btn("💾  " + tr("save_profile"), "small", tr("save_profile_tip"))
         self.bt_save.clicked.connect(lambda: self.read_then("setup:save"))
+        self.bt_default = btn("★  " + tr("default_btn"), "small", tr("default_tip"))
+        self.bt_default.clicked.connect(self.remember_default)
         self.bt_print = btn("⎙  " + tr("print_btn"), "small", tr("print_tip"))
         self.bt_print.clicked.connect(lambda: self.read_then("setup:print"))
-        head.addWidget(self.bt_save)
-        head.addWidget(self.bt_print)
+        for b in (self.bt_read_all, self.bt_save, self.bt_default, self.bt_print):
+            head.addWidget(b)
         v.addLayout(head)
 
         body = QHBoxLayout()
@@ -288,6 +295,8 @@ class SetupDialog(QDialog):
         self.show_detail(None)
         self.on_nav(self.nav.currentItem(), None)
         self.update_enabled()
+        if ctx.connected:
+            QTimer.singleShot(0, self.read_all)
 
     # ---------------------------------------------------------------- nav
     def fill_nav(self):
@@ -312,13 +321,23 @@ class SetupDialog(QDialog):
         if diffs:
             add("bios", tr("cat_bios"), "◆", len(set().union(*[set(d) for d in diffs.values()])), "bios")
         add("sep", "", kind="sep")
+        per = self.changed_per_group()
         for g in self.ctx.cat.groups:
             add("g%d" % g.g, g.title(lang), g.id, len(self.ctx.cat.group(g.g)))
+            self.nav.item(self.nav.count() - 1).setData(Qt.UserRole + 4, per.get(g.g, 0))
         self.nav.blockSignals(False)
         self.select_category(cur, refresh=False)
 
     def count_changed(self) -> int:
         return sum(1 for p in self.ctx.cat.params if self.model.changed(p)) if hasattr(self, "model") else 0
+
+    def changed_per_group(self) -> dict:
+        out: dict[int, int] = {}
+        if hasattr(self, "model"):
+            for p in self.ctx.cat.params:
+                if self.model.changed(p):
+                    out[p.g] = out.get(p.g, 0) + 1
+        return out
 
     def select_category(self, key: str, refresh: bool = True):
         for i in range(self.nav.count()):
@@ -340,10 +359,6 @@ class SetupDialog(QDialog):
             self.search.clear()
             self.search.blockSignals(False)
         self.refresh_rows()
-        if key.startswith("g") and self.ctx.connected:
-            g = int(key[1:])
-            if any(self.ctx.values.get(p.code) is None for p in self.ctx.cat.group(g)):
-                self.read_current()
 
     def rows_for(self, key: str) -> list[Param]:
         cat = self.ctx.cat
@@ -540,19 +555,8 @@ class SetupDialog(QDialog):
             if b is not None:
                 b.setEnabled(self.ctx.connected)
         on = self.ctx.connected
-        self.bt_read.setEnabled(on and self.category.startswith("g"))
         self.bt_read_all.setEnabled(on)
-
-    def read_current(self):
-        if not self.ctx.connected:
-            return
-        if self.category.startswith("g"):
-            codes = [p.code for p in self.ctx.cat.group(int(self.category[1:]))]
-        else:
-            codes = [p.code for p in self.model.rows]
-        if codes and self.ctx.bus.start_job("setup:read", job_read, codes):
-            self._reading = "setup:read"
-            self.lbl_prog.setText(tr("reading", ""))
+        self.bt_default.setEnabled(on and not self.ctx.demo)
 
     def read_all(self):
         self.read_then("setup:read")
@@ -577,10 +581,61 @@ class SetupDialog(QDialog):
             QTimer.singleShot(0, lambda: self.read_then(tag))
 
     def save_profile(self, values: dict):
-        from .dialogs import SaveSnapshotDialog
-        dlg = SaveSnapshotDialog(self, self.ctx, values)
-        if dlg.exec():
-            self.lbl_prog.setText("✓ " + tr("snap_saved", dlg.saved_name, dlg.saved_count))
+        """A classic Save as: the folder and its files are visible; Profiles lists it afterwards."""
+        from pathlib import Path
+
+        from PySide6.QtWidgets import QFileDialog
+
+        from .. import paths
+        from ..store import SnapshotFile, now_str, save_snapshot
+        st = self.ctx.settings
+        folder = Path(st.get("profile_dir") or paths.SNAPSHOTS)
+        if not folder.is_dir():
+            folder = paths.SNAPSHOTS
+        folder.mkdir(parents=True, exist_ok=True)
+        ident = self.ctx.identity or D.Identity()
+        name = "BIOS%s_%s" % (ident.bios_key, now_str().replace(":", "").replace(" ", "_"))
+        fn, _ = QFileDialog.getSaveFileName(self, tr("save_profile_title"), str(folder / (name + ".json")),
+                                            tr("profile_filter"))
+        if not fn:
+            return
+        target = Path(fn if fn.lower().endswith(".json") else fn + ".json")
+        vals = {k: v for k, v in values.items() if v is not None}
+        s = SnapshotFile(name=target.stem, values=vals, brand=st.get("last_brand", ""),
+                         drive={"model": ident.model, "sw": ident.sw, "power": ident.power,
+                                "voltage": ident.voltage}, link=self.ctx.link_text)
+        save_snapshot(s, target=target)
+        st["profile_dir"] = str(target.parent)
+        if target.parent.resolve() != paths.SNAPSHOTS.resolve():
+            dirs = [d for d in (st.get("profile_dirs") or []) if d != str(target.parent)]
+            st["profile_dirs"] = dirs + [str(target.parent)]
+        st.save()
+        self.lbl_prog.setText("✓ " + tr("snap_saved", target.stem, len(vals)))
+
+    def remember_default(self):
+        """The drive's current values become the factory reference of its BIOS - with a warning."""
+        ident = self.ctx.identity
+        if not self.ctx.connected or ident is None or self.ctx.demo:
+            return
+        from .common import choose
+        if choose(self, tr("default_btn"), tr("default_warn", ident.bios_key),
+                  [tr("default_yes"), tr("cancel")], default=1) != 0:
+            return
+        self.read_then("setup:default")
+
+    def store_default(self, values: dict):
+        ident = self.ctx.identity
+        if ident is None or self.ctx.demo:
+            self.lbl_prog.setText(tr("default_demo"))
+            return
+        vals = self.ctx.cat.to_base_resolution({k: v for k, v in values.items()
+                                                if v is not None and not self.ctx.cat.get(k).ro})
+        self.ctx.fw.record_factory(ident.bios_key, vals)
+        self.refresh_counts()
+        self.model.layoutChanged.emit()
+        if self.current:
+            self.show_detail(self.current)
+        self.lbl_prog.setText(tr("default_done", len(vals), ident.bios_key))
 
     def print_changed(self, values: dict):
         from . import printing
@@ -629,11 +684,11 @@ class SetupDialog(QDialog):
         self.model.layoutChanged.emit()
 
     def on_progress(self, tag, done, total, text):
-        if tag in ("setup:read", "setup:save", "setup:print"):
+        if tag in ("setup:read", "setup:save", "setup:print", "setup:default"):
             self.lbl_prog.setText("%s  %d / %d" % (tr("reading", text), done, total))
 
     def on_done(self, tag, result):
-        if tag in ("setup:read", "setup:save", "setup:print"):
+        if tag in ("setup:read", "setup:save", "setup:print", "setup:default"):
             self._read_finished()
             self.lbl_prog.setText("")
             self.ctx.values.update({k: v for k, v in result.items() if v is not None})
@@ -645,6 +700,8 @@ class SetupDialog(QDialog):
                 self.save_profile(result)
             elif tag == "setup:print":
                 self.print_changed(result)
+            elif tag == "setup:default":
+                self.store_default(result)
         elif tag == "setup:write":
             for r in result:
                 p = self.ctx.cat.get(r.code)
@@ -664,10 +721,15 @@ class SetupDialog(QDialog):
                 self._read_finished()
 
     def refresh_counts(self):
+        per = self.changed_per_group()
         for i in range(self.nav.count()):
             it = self.nav.item(i)
-            if it.data(Qt.UserRole) == "changed":
+            key = it.data(Qt.UserRole) or ""
+            if key == "changed":
                 it.setData(Qt.UserRole + 3, self.count_changed())
+            elif key.startswith("g"):
+                it.setData(Qt.UserRole + 4, per.get(int(key[1:]), 0))
+        self.nav.viewport().update()
 
     def done(self, r):
         self.strip.detach()

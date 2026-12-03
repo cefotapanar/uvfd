@@ -7,7 +7,7 @@ New version: raise VERSION, write CHANGES (newest first), then
 and offers the update.
 """
 
-VERSION = "1.6.3"
+VERSION = "1.7.0"
 
 #: GitHub repository the updater reads releases from (must be public).
 REPO = "cefotapanar/uvfd"
@@ -17,9 +17,18 @@ REPO = "cefotapanar/uvfd"
 #: still shows everything.
 CHANGES = {
     "mk": [
-        "Ливчето ги има и параметрите на моторот (P1-01…P1-05), носачот и рампите (P0-15, P0-17, P0-18) — "
+        "Подесувања: при отворање ги читаат сите параметри; едно копче „Прочитај“ (сè). Различните од "
+        "фабричките се жолти, а лево секоја група покажува колку има. Копчето „Прочитај“ од главниот екран го нема.",
+        "„Зачувај профил“ е класичен „Зачувај како…“: ја гледаш папката и датотеките (стандардно "
+        "data\\snapshots). Профилот потоа е во „Профили“, и кога е зачуван во друга папка.",
+        "Ново: „Запомни како фабрички“ (со предупредување): сегашните вредности на фреквентниот стануваат "
+        "фабрички за неговиот BIOS — со нив се споредуваат жолтото, „Изменети од фабрички“ и печатењето. "
+        "Правилно само кога фреквентниот е навистина на фабрички (нов од кутија или по ресет).",
+        "Фабрички ресет: по ресетот UVFD проверува дали параметрите навистина се смениле. Ако не (WSTG600 нема "
+        "ресет преку кабел во упатството), јавува дека НЕ се извршил и кажува како од тастатура: PP-01 = 1.",
+        "(1.6.3) Ливчето ги има и параметрите на моторот (P1-01…P1-05), носачот и рампите (P0-15, P0-17, P0-18) — "
         "нивната фабричка вредност зависи од моделот, па порано не се ни појавуваа.",
-        "Вредностите што ги помести само P0-22 = 1 (на пр. 5.00 Hz сега 50.0 Hz — никој не ги менувал) се "
+        "(1.6.3) Вредностите што ги помести само P0-22 = 1 (на пр. 5.00 Hz сега 50.0 Hz — никој не ги менувал) се "
         "обележани во изборот за печатење и стандардно не се штиклирани.",
         "(1.6.2) „Печати“ сега прави мало ливче за вратичката на орманот (околу 12 cm широко, горе на страницата, "
         "со линија за сечење): „Параметри:“ и табела Параметар | Фабрички | Подесено | Опис. Пред печатење "
@@ -87,9 +96,18 @@ CHANGES = {
         "категории со пребарување, Read/Load на сите параметри, следење на BIOS верзии.",
     ],
     "en": [
-        "The slip now also has the motor nameplate (P1-01…P1-05), the carrier and the ramps (P0-15, P0-17, "
+        "Settings: opening reads every parameter; one “Read” button (everything). Values that differ from factory "
+        "turn amber, and each group on the left shows how many. The main screen's “Read” button is gone.",
+        "“Save profile” is a classic “Save as…”: you see the folder and its files (data\\snapshots by default). "
+        "The profile then shows in “Profiles”, also when saved to another folder.",
+        "New: “Remember as factory” (with a warning): the drive's current values become the factory values of its "
+        "BIOS — amber, “Changed from factory” and the print compare with them. Right only when the drive really "
+        "is at factory (new from the box or after a reset).",
+        "Factory reset: afterwards UVFD checks the parameters really changed. If not (the WSTG600 manual has no "
+        "reset over the cable), it says it did NOT happen and how to do it on the keypad: PP-01 = 1.",
+        "(1.6.3) The slip now also has the motor nameplate (P1-01…P1-05), the carrier and the ramps (P0-15, P0-17, "
         "P0-18) — their factory value depends on the model, so they did not show at all before.",
-        "Values only P0-22 = 1 moved (e.g. 5.00 Hz now reading 50.0 Hz — nobody changed them) are marked in "
+        "(1.6.3) Values only P0-22 = 1 moved (e.g. 5.00 Hz now reading 50.0 Hz — nobody changed them) are marked in "
         "the print picker and start unticked.",
         "(1.6.2) “Print” now makes a small slip for the cabinet door (about 12 cm wide, at the top of the page, with a "
         "line to cut along): “Parameters:” and a Parameter | Default | Set | Description table. Before printing, "

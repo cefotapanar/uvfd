@@ -194,6 +194,18 @@ class Catalog:
 
     p022 = 2                      # frequency resolution the Hz parameters are shown in
 
+    def to_base_resolution(self, values: dict) -> dict:
+        """Raw values counted the manual's way (P0-22 = 2): a capture made at 0.1 Hz times ten, so a
+        remembered default compares right whatever P0-22 the drive has later."""
+        out = {k: v for k, v in values.items() if v is not None}
+        if out.get("P0-22") != 1:
+            return out
+        for p in self.params:
+            v = out.get(p.code)
+            if v is not None and p.follows_p022:
+                out[p.code] = min(65535, v * 10)
+        return out
+
     def set_freq_resolution(self, p022) -> bool:
         """
         P0-22 = 1 (0.1 Hz, needed above 320 Hz) or 2 (0.01 Hz, factory). The drive keeps the

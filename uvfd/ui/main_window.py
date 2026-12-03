@@ -275,11 +275,9 @@ class MainWindow(QMainWindow):
 
         self.bt_settings = btn("⚙  " + tr("settings"), "nav")
         self.bt_settings.clicked.connect(self.open_setup)
-        self.bt_read = btn("⤓  " + tr("read"), "nav", tr("read_tip"))
-        self.bt_read.clicked.connect(self.do_read_all)
         self.bt_load = btn("⤒  " + tr("load"), "nav", tr("load_tip"))
         self.bt_load.clicked.connect(self.open_snapshots)
-        for w in (self.bt_settings, self.bt_read, self.bt_load):
+        for w in (self.bt_settings, self.bt_load):
             h.addWidget(w)
         h.addSpacing(4)
         h.addWidget(vsep())
@@ -799,8 +797,6 @@ class MainWindow(QMainWindow):
     def apply_connection_state(self):
         on = self.bus.is_connected and self.ctx.identity is not None
         self.conn_stack.setCurrentIndex(1 if on else 0)
-        for w in (self.bt_read,):
-            w.setEnabled(on)
         if on:
             ident = self.ctx.identity
             self.lbl_link.setText(self.ctx.link_display())
@@ -1023,7 +1019,6 @@ class MainWindow(QMainWindow):
                                  % (self.ctx.values.get("P0-03", "?"), "%.1f" % (t / 10) if t is not None else "?"))
         else:
             self.lbl_pc2.setText(tr("pc_off_hint", self.src_name()))
-        self.bt_read.setEnabled(on)
         self.bt_factory.setEnabled(on and not running)
         for code, ed in self.basic_editors.items():
             ed.setEnabled(on)
@@ -1193,7 +1188,6 @@ class MainWindow(QMainWindow):
             self.ctx.values.update({k: v for k, v in result.items() if v is not None})
             if self.rec is not None:
                 self.rec.values(result, "read")
-            self.save_read(result)
         elif tag == "scan":
             self.close_progress()
             key = self.ctx.identity.bios_key if self.ctx.identity else "?"
@@ -1232,21 +1226,6 @@ class MainWindow(QMainWindow):
     def all_codes(self) -> list[str]:
         return [p.code for p in self.ctx.cat.params]
 
-    def do_read_all(self):
-        if not self.ctx.connected:
-            info(self, tr("read"), tr("connect_first"))
-            return
-        if not self.bus.start_job("read:all", job_read, self.all_codes()):
-            self.toast(tr("busy"), error=True)
-            return
-        self.show_progress(tr("read_progress"))
-
-    def save_read(self, values: dict):
-        from .dialogs import SaveSnapshotDialog
-        dlg = SaveSnapshotDialog(self, self.ctx, values)
-        if dlg.exec():
-            self.toast(tr("snap_saved", dlg.saved_name, dlg.saved_count))
-
     def scan_bios(self):
         if not self.ctx.connected:
             return
@@ -1280,9 +1259,25 @@ class MainWindow(QMainWindow):
             return
         self.run_factory(mode, pwd)
 
+    def factory_check(self, mode: int) -> dict:
+        """A few settings that are not at factory now - read again after the reset to see it happened."""
+        out = {}
+        for p in self.ctx.cat.params:
+            raw = self.ctx.values.get(p.code)
+            f = self.ctx.factory(p)
+            if raw is None or f is None or p.ro or p.composite or p.model_dep or not p.known:
+                continue
+            if p.g in (0x0D, 7, 9) or (p.g == 1 and mode != D.INIT_FACTORY_WITH_MOTOR):
+                continue                        # link, records, faults, and the motor unless included
+            if raw != f:
+                out[p.code] = raw
+            if len(out) >= 6:
+                break
+        return out
+
     def run_factory(self, mode: int, pwd):
         from ..bus import job_factory
-        if self.bus.start_job("factory", job_factory, mode, pwd):
+        if self.bus.start_job("factory", job_factory, mode, pwd, 3.0, self.factory_check(mode)):
             self.show_progress(tr("factory_running"))
         else:
             self.toast(tr("busy"), error=True)

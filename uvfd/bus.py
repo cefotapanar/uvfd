@@ -664,13 +664,24 @@ def job_scan(bus: Bus, groups: list[tuple[int, int]]):
     return found
 
 
-def job_factory(bus: Bus, mode: int, password: int | None = None, settle: float = 3.0):
+def job_factory(bus: Bus, mode: int, password: int | None = None, settle: float = 3.0,
+                check: dict | None = None):
     """
     PP-01 through 0x1F01: the drive's own initialisation (SU-650 manual 6.3).
     The drive must be stopped; with a user password (PP-00) it is checked on
     0x1F00 first. The drive needs a few seconds afterwards.
+
+    `check`: {code: value before} of settings that were not at factory. Afterwards
+    they are read again - if every one still has its old value, the drive took the
+    write but did not reset (the WSTG600 manual has no 0x1F01 at all), and that is
+    an error, not a success.
     """
     lang = bus.lang()
+    keypad = ("Кај WSTG600 ресетот се прави од тастатура: PRG → група PP → PP-01 = 1 → ENTER "
+              "(1 = фабрички без параметрите на моторот P1). Ако има лозинка, прво PP-00."
+              if lang == "mk" else
+              "On a WSTG600 the reset is done from the keypad: PRG → group PP → PP-01 = 1 → ENTER "
+              "(1 = factory, motor parameters P1 kept). With a password, PP-00 first.")
     st = bus.link.read_regs(D.REG_STATUS, 1)[0]
     if st != D.ST_STOP:
         raise JobError("Моторот работи - запри го пред враќање на фабрички." if lang == "mk"
@@ -686,12 +697,29 @@ def job_factory(bus: Bus, mode: int, password: int | None = None, settle: float 
                             if lang == "mk" else
                             "The drive is locked with a password (PP-00). Enter it and try again.")
                            + " (%s)" % exc_text(e.code, lang))
-        raise JobError(exc_text(e.code, lang))
+        raise JobError(("Фреквентниот не прима ресет преку кабел (%s). " if lang == "mk" else
+                        "The drive does not take a reset over the cable (%s). ") % exc_text(e.code, lang) + keypad)
     yield 1, 3, "PP-01 = %d" % mode
     t0 = time.monotonic()
     while time.monotonic() - t0 < settle:
         time.sleep(0.2)
         yield 2, 3, "…"
+    if check and mode != D.INIT_CLEAR_FAULTS:
+        same, answered = [], 0
+        for code, before in check.items():
+            p = bus.cat.get(code)
+            if p is None:
+                continue
+            try:
+                now = bus.link.read_strict(p.address)
+            except (MbError, MbTimeout):
+                continue                       # after a real reset the link itself may have changed
+            answered += 1
+            if now == before:
+                same.append(code)
+        if answered and len(same) == answered:
+            raise JobError(("Ресетот НЕ се изврши — %s се исти како пред ресетот. " if lang == "mk" else
+                            "The reset did NOT happen — %s are the same as before. ") % ", ".join(same) + keypad)
     return mode
 
 
