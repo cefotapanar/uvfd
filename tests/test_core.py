@@ -926,7 +926,7 @@ def test_settings_save_and_print_read_everything_first():
         assert d.bt_print.isEnabled() and d.bt_save.isEnabled()
         d.read_then("setup:print")                         # while the window's first read runs: queued
         assert _wait(app, lambda: "rows" in got, 30), "print did not happen"
-        assert len(got["values"]) > 300 and any(p.code == "P0-03" for p, _, _ in got["rows"])
+        assert len(got["values"]) > 300 and any(r[0].code == "P0-03" for r in got["rows"])
         assert _wait(app, lambda: not bus.busy(), 20)
         d.read_then("setup:save")
         assert _wait(app, lambda: "saved" in got, 30), "save did not happen"
