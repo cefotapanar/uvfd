@@ -2548,6 +2548,14 @@
    "note": ""
   }
  },
- "models": {},
+ "models": {
+  "209": {
+   "model": "G600-2S2.2GB",
+   "kw": 2.2,
+   "out_a": 9.6,
+   "supply": "1AC 220 V",
+   "series": "Winston G600 / WSTG600"
+  }
+ },
  "note": "Built by tools/harvest_bios.py from real drives - do not edit by hand."
 }
