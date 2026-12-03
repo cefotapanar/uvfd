@@ -60,7 +60,7 @@ class SimDrive:
                 continue
             v = p.default if p.default is not None else 0
             if p.model_dep and p.default is None:
-                v = {1: 100, 2: 1500}.get(p.dec, 10) if p.g in (0, 8) else 0
+                v = {1: 100, 2: 1500}.get(p.base_dec, 10) if p.g in (0, 8) else 0
             self.eeprom[(p.g, p.i)] = v & 0xFFFF
         for code, v in {**VARIANTS[self.variant], **EXTRA.get(self.variant, {})}.items():
             gi = parse_code(code)
@@ -106,20 +106,21 @@ class SimDrive:
         timeout = self.p("PD-04") / 10.0
         if timeout > 0 and now - self.last_rx > timeout and self.fault == 0:
             self.fault = 16            # Err16, communication timeout
-        fmax = self.p("P0-10") / 100.0 or 50.0
+        fs = self.fscale()
+        fmax = self.p("P0-10") / fs or 50.0
         if self.fault:
             self.status = D.ST_STOP
             self.freq = 0.0
         running = self.cmd in (D.CMD_FWD, D.CMD_REV, D.CMD_JOG_FWD, D.CMD_JOG_REV) and not self.fault
         if running:
             if self.cmd in (D.CMD_JOG_FWD, D.CMD_JOG_REV):
-                target = self.p("P8-00") / 100.0
+                target = self.p("P8-00") / fs
             elif self.p("P0-03") == D.P003_COMM:
                 target = self.setpoint / 10000.0 * fmax
             else:
-                target = self.p("P0-08") / 100.0
-            hi = self.p("P0-12") / 100.0 or fmax
-            lo = self.p("P0-14") / 100.0
+                target = self.p("P0-08") / fs
+            hi = self.p("P0-12") / fs or fmax
+            lo = self.p("P0-14") / fs
             target = max(lo, min(hi, abs(target)))
             if self.cmd in (D.CMD_REV, D.CMD_JOG_REV):
                 target = -target
@@ -152,10 +153,15 @@ class SimDrive:
         if self.status != D.ST_STOP:
             self.run_min += dt / 60.0
 
+    def fscale(self) -> float:
+        """P0-22 = 1 -> frequencies in 0.1 Hz, like the real drive."""
+        return 10.0 if self.p("P0-22") == 1 else 100.0
+
     def u0(self, idx: int) -> int:
         f = abs(self.freq)
-        fmax = self.p("P0-10") / 100.0 or 50.0
-        base = self.p("P1-04") / 100.0 or 50.0
+        fs = self.fscale()
+        fmax = self.p("P0-10") / fs or 50.0
+        base = self.p("P1-04") / fs or 50.0
         vmot = self.p("P1-02") or 380
         rated_a = self.p("P1-03") / 100.0 or 5.0
         cur = getattr(self, "cur", 0.0)
@@ -167,9 +173,9 @@ class SimDrive:
         if self.p("P0-03") == D.P003_COMM:
             set_hz = self.setpoint / 10000.0 * fmax
         else:
-            set_hz = self.p("P0-08") / 100.0
+            set_hz = self.p("P0-08") / fs
         vals = {
-            0: f * 100, 1: abs(set_hz) * 100, 2: bus * 10, 3: vout,
+            0: f * fs, 1: abs(set_hz) * fs, 2: bus * 10, 3: vout,
             4: cur * (100 if self.p("PD-06") == 0 else 10),
             5: kw * 10, 6: (0 if f < 0.05 else (35 + 55 * self.load + n)) * 10,
             7: 0b0000101 if self.status != D.ST_STOP else 0b0000001,
@@ -178,7 +184,7 @@ class SimDrive:
             12: 0, 13: 0, 14: f * 29.2, 15: 0, 16: 0, 17: 0, 18: 0, 19: f * 10,
             20: 0, 21: 5123, 22: 2, 23: int(3300 * min(1, f / fmax)),
             24: 0, 25: self.on_min, 26: self.run_min * 10, 27: 0,
-            28: self.setpoint, 30: abs(set_hz) * 100, 31: 0,
+            28: self.setpoint, 30: abs(set_hz) * fs, 31: 0,
             34: 0, 35: 0, 37: 312 + n * 10,
         }
         v = vals.get(idx)
@@ -294,10 +300,18 @@ class SimDrive:
             if p.stop_only and self.status != D.ST_STOP:
                 return self._exc(0x06, 5)
             sv = self._sgn(val) if p.signed else val
-            if p.min is not None and p.max is not None and not p.model_dep \
-                    and not (p.min <= sv <= p.max):
+            lo = p.min
+            if lo is not None and p.follows_p022 and self.p("P0-22") == 1:
+                lo = int(round(lo / 10.0))            # 50.00 Hz minimum = 500 at 0.1 Hz
+            if lo is not None and p.max is not None and not p.model_dep \
+                    and not (lo <= sv <= p.max):
                 return self._exc(0x06, 3)
             if p.options and sv not in [o[0] for o in p.options]:
+                return self._exc(0x06, 3)
+        if key in ((0, 10), (0, 12), (0, 14)):          # like the drive: lower <= upper <= maximum
+            lim = {(0, 10): self.p("P0-10"), (0, 12): self.p("P0-12"), (0, 14): self.p("P0-14")}
+            lim[key] = val
+            if not lim[(0, 14)] <= lim[(0, 12)] <= lim[(0, 10)]:
                 return self._exc(0x06, 3)
         self.ram[key] = val
         if persistent:

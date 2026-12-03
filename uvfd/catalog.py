@@ -36,6 +36,29 @@ class Param:
     max: int | None = None
     help: str = ""
     known: bool = True           # False = found on a drive, not in the manual
+    base_dec: int = -1           # decimals as the manual prints them (P0-22 = 2); -1 = same as dec
+
+    def __post_init__(self):
+        if self.base_dec < 0:
+            self.base_dec = self.dec
+
+    @property
+    def follows_p022(self) -> bool:
+        """Frequencies in Hz: P0-22 = 1 (0.1 Hz) moves their decimal point (4000 = 400.0 Hz)."""
+        return self.unit == "Hz" and self.base_dec == 2
+
+    def dec_at(self, p022) -> int:
+        """Decimals of this parameter on a drive with that P0-22."""
+        if self.follows_p022:
+            return 1 if p022 == 1 else 2
+        return self.base_dec
+
+    def factory_at(self, raw, p022):
+        """A factory number (the manual's, P0-22 = 2) as the drive holds it with that P0-22:
+        50.00 Hz is 5000 at 0.01 Hz but 500 at 0.1 Hz."""
+        if raw is None or not self.follows_p022 or p022 != 1:
+            return raw
+        return int(round(raw / 10.0))
 
     @property
     def address(self) -> int:
@@ -71,13 +94,14 @@ class Param:
                 return label
         return ""
 
-    def fmt(self, raw: int | None, with_unit: bool = False) -> str:
+    def fmt(self, raw: int | None, with_unit: bool = False, dec: int | None = None) -> str:
+        """`dec` overrides the current decimals - factory values are always P0-22 = 2."""
         if raw is None:
             return ""
         if "bits" in self.flags:
             return "%04X" % (raw & 0xFFFF)
         v = to_signed(raw) if self.signed else raw
-        s = fmt_num(v, self.dec)
+        s = fmt_num(v, self.dec if dec is None else dec)
         if with_unit and self.unit:
             s += " " + self.unit
         return s
@@ -168,6 +192,23 @@ class Catalog:
     def get(self, code: str) -> Param | None:
         return self.by_code.get(code)
 
+    p022 = 2                      # frequency resolution the Hz parameters are shown in
+
+    def set_freq_resolution(self, p022) -> bool:
+        """
+        P0-22 = 1 (0.1 Hz, needed above 320 Hz) or 2 (0.01 Hz, factory). The drive keeps the
+        raw numbers and moves the decimal point of every frequency, so the same 4000 is
+        40.00 Hz at P0-22 = 2 and 400.0 Hz at P0-22 = 1. Returns True when it changed.
+        """
+        new = 1 if p022 == 1 else 2
+        if new == self.p022:
+            return False
+        for p in self.params:
+            if p.follows_p022:
+                p.dec = 1 if new == 1 else 2
+        self.p022 = new
+        return True
+
     def group(self, g: int) -> list[Param]:
         return [p for p in self.params if p.g == g]
 
@@ -191,7 +232,9 @@ class Catalog:
 # Write order: P0-10 (maximum frequency) first, then the limits, then the
 # motor group, then the rest - the ranges depend on each other.
 def write_rank(p: Param) -> tuple:
-    if p.g == 0 and p.i == 10:
+    if p.g == 0 and p.i == 22:        # P0-22 first: it decides what every frequency number means
+        r = -1
+    elif p.g == 0 and p.i == 10:
         r = 0
     elif p.g == 0 and p.i in (12, 14):
         r = 1

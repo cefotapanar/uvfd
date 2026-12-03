@@ -90,6 +90,7 @@ class Bus(QObject):
         self.urgent: queue.Queue = queue.Queue()
         self.requests: queue.Queue = queue.Queue()
         self.job: Job | None = None
+        self.job_queued = False               # asked for, not yet taken by the bus thread
         self.cancel_flag = threading.Event()
         self.scan_cancel = threading.Event()
         self.wake = threading.Event()
@@ -140,8 +141,9 @@ class Bus(QObject):
         self.wake.set()
 
     def start_job(self, tag: str, factory, *args) -> bool:
-        if self.job is not None:
+        if self.job is not None or self.job_queued:
             return False
+        self.job_queued = True
         self.requests.put(("job", tag, factory, args))
         self.wake.set()
         return True
@@ -150,7 +152,7 @@ class Bus(QObject):
         self.cancel_flag.set()
 
     def busy(self) -> bool:
-        return self.job is not None
+        return self.job is not None or self.job_queued
 
     def shutdown(self):
         self.stop_flag.set()
@@ -212,6 +214,7 @@ class Bus(QObject):
                 self._do_disconnect(req[1])
             elif kind == "job":
                 _, tag, factory, args = req
+                self.job_queued = False
                 if not self.link.is_open:
                     self.job_failed.emit(tag, self._t("Нема врска со фреквентен.", "Not connected."))
                 elif self.job is not None:
@@ -396,6 +399,9 @@ class Bus(QObject):
 
     # ======================================================== commands
     def _update_max_hz(self):
+        p022 = self.values_cache.get("P0-22")
+        if p022 is not None:
+            self.cat.set_freq_resolution(p022)
         v = self.values_cache.get("P0-10")
         if v:
             dec = 1 if self.values_cache.get("P0-22") == 1 else 2
@@ -699,31 +705,43 @@ def job_write(bus: Bus, items: list[WriteItem], require_stop: bool = True):
                            else "The motor is running - stop it before writing.")
     items = sorted(items, key=lambda it: write_rank(it.param))
     results = []
-    for n, it in enumerate(items):
+
+    def one(it) -> WriteResult:
         p = it.param
         if p.ro:
-            results.append(WriteResult(p.code, it.raw, "blocked", "read only"))
-            continue
+            return WriteResult(p.code, it.raw, "blocked", "read only")
         cur = bus.read_strict(p)
         if cur is not None and cur == it.raw:
-            results.append(WriteResult(p.code, it.raw, "same"))
-        else:
-            try:
-                bus.link.write_reg(p.address, it.raw)
-                rb = bus.read_strict(p)
-                if rb == it.raw:
-                    results.append(WriteResult(p.code, it.raw, "ok"))
-                    bus.values_cache[p.code] = it.raw
-                else:
-                    results.append(WriteResult(p.code, it.raw, "verify",
-                                               "read back %s" % ("-" if rb is None else rb)))
-            except MbError as e:
-                results.append(WriteResult(p.code, it.raw, "refused", exc_text(e.code, lang)))
-            except MbBlocked as e:
-                results.append(WriteResult(p.code, it.raw, "blocked", str(e)))
-            except MbTimeout as e:
-                results.append(WriteResult(p.code, it.raw, "noanswer", str(e)))
-        yield n + 1, len(items), p.code
+            return WriteResult(p.code, it.raw, "same")
+        try:
+            bus.link.write_reg(p.address, it.raw)
+            rb = bus.read_strict(p)
+            if rb == it.raw:
+                bus.values_cache[p.code] = it.raw
+                return WriteResult(p.code, it.raw, "ok")
+            return WriteResult(p.code, it.raw, "verify", "read back %s" % ("-" if rb is None else rb))
+        except MbError as e:
+            return WriteResult(p.code, it.raw, "refused", exc_text(e.code, lang))
+        except MbBlocked as e:
+            return WriteResult(p.code, it.raw, "blocked", str(e))
+        except MbTimeout as e:
+            return WriteResult(p.code, it.raw, "noanswer", str(e))
+
+    for n, it in enumerate(items):
+        results.append(one(it))
+        yield n + 1, len(items), it.param.code
+    # A limit refused because another one was still in the way (lowering P0-10 while P0-12 is
+    # above it, raising P0-14 over P0-12 ...) goes through once the others are written - try
+    # the refused ones again for as long as each round gets at least one more through.
+    progress = True
+    while progress and len(items) > 1:
+        progress = False
+        for k, r in enumerate(results):
+            if r.status == "refused":
+                again = one(items[k])
+                if again.status in ("ok", "same"):
+                    results[k] = again
+                    progress = True
     vals = {r.code: r.raw for r in results if r.status in ("ok", "same")}
     bus._emit_values(vals, "write")
     return results

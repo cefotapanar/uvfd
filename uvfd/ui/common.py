@@ -45,11 +45,12 @@ class Ctx:
 
     def factory(self, p: Param):
         """Factory value: BIOS capture first, then the manual."""
+        f = p.default
         if self.identity is not None:
             v = (self.fw.versions.get(self.identity.bios_key) or {}).get("factory") or {}
             if p.code in v:
-                return v[p.code]
-        return p.default
+                f = v[p.code]
+        return p.factory_at(f, self.cat.p022)       # 50.00 Hz stays 50.0 Hz when P0-22 = 1
 
 
 def btn(text: str, kind: str = "", tip: str = "", parent=None) -> QPushButton:

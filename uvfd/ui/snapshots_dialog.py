@@ -66,6 +66,9 @@ class SnapshotsDialog(QDialog):
         self.bt_csv = btn("⤓  " + tr("export_csv"), "small")
         self.bt_csv.clicked.connect(self.export_csv)
         lb.addWidget(self.bt_csv)
+        self.bt_print = btn("⎙  " + tr("print_btn"), "small", tr("print_tip"))
+        self.bt_print.clicked.connect(self.print_profile)
+        lb.addWidget(self.bt_print)
         lb.addStretch(1)
         lb.addWidget(self.bt_del)
         left.addLayout(lb)
@@ -202,7 +205,7 @@ class SnapshotsDialog(QDialog):
             raw = s.values[code]
             self._set(r, 0, code, th.FAINT, bold=True)
             self._set(r, 1, p.name if p else "?")
-            self._set(r, 2, self.fmt(p, raw), align=Qt.AlignRight)
+            self._set(r, 2, self.fmt(p, raw, s.values.get("P0-22", 2)), align=Qt.AlignRight)
         h = self.table.horizontalHeader()
         for c in range(self.table.columnCount()):
             h.setSectionResizeMode(c, QHeaderView.Interactive)
@@ -217,7 +220,8 @@ class SnapshotsDialog(QDialog):
             it.setTextAlignment(int((Qt.AlignRight if c in right else Qt.AlignLeft) | Qt.AlignVCenter))
             self.table.setHorizontalHeaderItem(c, it)
 
-    def fmt(self, p, raw):
+    def fmt(self, p, raw, p022=None):
+        """`p022`: the resolution the number was saved with (a profile keeps its own P0-22)."""
         if raw is None:
             return "—"
         if p is None:
@@ -225,7 +229,22 @@ class SnapshotsDialog(QDialog):
         if p.options:
             t = p.option_text(raw)
             return "%d · %s" % (raw, t) if t else str(raw)
-        return p.fmt(raw, True)
+        return p.fmt(raw, True, None if p022 is None else p.dec_at(p022))
+
+    def print_profile(self):
+        from . import printing
+        s = self.cur
+        if not s:
+            return
+        factory = ((self.ctx.fw.versions.get(str(s.bios)) or {}).get("factory") or {})
+        rows = printing.changed_rows(self.ctx.cat, s.values, lambda p: factory.get(p.code, p.default))
+        d = s.drive or {}
+        meta = [tr("print_profile", s.name),
+                "  ·  ".join(x for x in ("BIOS %s" % s.bios,
+                                         ("%s %s" % (tr("model"), d["model"])) if d.get("model", -1) >= 0 else "",
+                                         s.brand, s.date, s.link) if x),
+                s.note, "P0-22 = %s" % s.values.get("P0-22", "?")]
+        printing.preview(self, tr("print_title"), meta, rows, s.values)
 
     def _set(self, r, c, text, color=None, bold=False, align=None):
         it = QTableWidgetItem(text)
@@ -295,7 +314,8 @@ class SnapshotsDialog(QDialog):
             self._set(r, 1, code, th.FAINT, bold=True)
             self._set(r, 2, p.name if p else tr("unknown_param"))
             self._set(r, 3, self.fmt(p, have), th.MUTED, align=Qt.AlignRight)
-            self._set(r, 4, self.fmt(p, want), th.AMBER, bold=True, align=Qt.AlignRight)
+            self._set(r, 4, self.fmt(p, want, self.cur.values.get("P0-22", 2)), th.AMBER, bold=True,
+                      align=Qt.AlignRight)
             badge = {tr("act_write"): tr("b_write"), tr("act_skip_model"): tr("b_model"),
                      tr("act_skip_comm"): tr("b_comm"), tr("act_skip_ro"): tr("b_ro"),
                      tr("act_skip_absent"): tr("b_absent")}.get(act, act)
@@ -380,8 +400,9 @@ class SnapshotsDialog(QDialog):
                 p = self.ctx.cat.get(code)
                 raw = self.cur.values[code]
                 w.writerow([code, "0x%04X" % p.address if p else "", p.name if p else "",
-                            p.fmt(raw) if p else raw, p.unit if p else "", raw,
-                            "" if not p or p.default is None else p.fmt(p.default)])
+                            p.fmt(raw, dec=p.dec_at(self.cur.values.get("P0-22", 2))) if p else raw,
+                            p.unit if p else "", raw,
+                            "" if not p or p.default is None else p.fmt(p.default, dec=p.base_dec)])
         self.lbl_prog.setText("✓ " + Path(fn).name)
 
     def import_old(self):

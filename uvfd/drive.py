@@ -88,6 +88,15 @@ MONITOR = [
     Mon(37, "pf_angle", "Агол на фактор на моќност", "Power factor angle", 1, "°"),
 ]
 MON_BY_KEY = {m.key: m for m in MONITOR}
+
+
+def mon_dec(m: "Mon", p022=2, pd06=0) -> int:
+    """Decimals of a U0 value: frequencies follow P0-22 (1 = 0.1 Hz), the current PD-06."""
+    if m.key == "out_a":
+        return 1 if pd06 == 1 else 2
+    if m.unit == "Hz" and m.dec == 2 and p022 == 1:
+        return 1
+    return m.dec
 MON_BY_IDX = {m.idx: m for m in MONITOR}
 
 FAST_BLOCK = (0, 12)            # U0-00..U0-11, one request

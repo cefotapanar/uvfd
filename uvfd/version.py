@@ -7,7 +7,7 @@ New version: raise VERSION, write CHANGES (newest first), then
 and offers the update.
 """
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 
 #: GitHub repository the updater reads releases from (must be public).
 REPO = "cefotapanar/uvfd"
@@ -17,11 +17,22 @@ REPO = "cefotapanar/uvfd"
 #: still shows everything.
 CHANGES = {
     "mk": [
-        "„Нова верзија“ сега е напишано правилно, со македонски букви.",
-        "„Отвори…“ до „Зачувај како…“ (и во менито ☰): зачувана снимка се отвора во прозорец — секое мерење "
+        "Поправено: фреквентни со P0-22 = 1 (0.1 Hz — потребно над 320 Hz, на пр. вретено од 400 Hz). UVFD "
+        "сега ги покажува и запишува сите Hz вредности во 0.1 Hz: мерења, Основни подесувања, Подесувања, "
+        "Профили и снимки. Порано покажуваше 40.00 наместо 400.0, а впишано 400 запишуваше 4000.0 Hz.",
+        "Пред запис на P0-22 предупредува: истиот број во сите Hz параметри добива друга децимала "
+        "(50.00 Hz станува 500.0 Hz), па веднаш потоа треба да се поправат P0-10, P0-12, P0-14, P1-04 …",
+        "Запис на повеќе граници одеднаш (P0-10, P0-12, P0-14) успева и кога се спуштаат: што фреквентниот "
+        "ќе одбие затоа што друга граница е уште на патот, се пробува пак откако ќе се запишат другите.",
+        "Подесувања: „Зачувај профил“ — ги чита сите параметри од фреквентниот и ги зачувува под име, "
+        "исто како „Прочитај“.",
+        "„Печати“ (во Подесувања и во Профили): параметрите различни од фабричките — поставено, фабричко "
+        "и опис од упатството. Преглед пред печатење; PDF преку „Microsoft Print to PDF“.",
+        "(1.5.1) „Нова верзија“ сега е напишано правилно, со македонски букви.",
+        "(1.5.1) „Отвори…“ до „Зачувај како…“ (и во менито ☰): зачувана снимка се отвора во прозорец — секое мерење "
         "во своја лента со своја скала, паузите засенчени, курсор што ги чита сите вредности, листа на настани "
         "(клик = оди таму), зум со тркалце. Работи и без поврзан фреквентен.",
-        "REC, „Зачувај како…“ и „Отвори…“ се сега во картичката Тренд — горната лента беше претесна.",
+        "(1.5.1) REC, „Зачувај како…“ и „Отвори…“ се сега во картичката Тренд — горната лента беше претесна.",
         "(1.5.0) Црвено копче REC горе (кога си поврзан): снима сè што се чита од фреквентниот — сите мерења на секои "
         "~250 ms, командите, зададените Hz, параметрите, грешките и прекините на врската. Снимката е само во "
         "меморија. Пак REC = пауза; следниот REC продолжува во истата снимка и паузата е обележана.",
@@ -62,11 +73,22 @@ CHANGES = {
         "категории со пребарување, Read/Load на сите параметри, следење на BIOS верзии.",
     ],
     "en": [
-        "“Нова верзија” (new version) is now spelled correctly, with Macedonian letters.",
-        "“Open…” next to “Save as…” (and in the ☰ menu): a saved recording opens in a window — every "
+        "Fixed: drives with P0-22 = 1 (0.1 Hz — needed above 320 Hz, e.g. a 400 Hz spindle). UVFD now "
+        "shows and writes every Hz value in 0.1 Hz: live values, Basic settings, Settings, Profiles and "
+        "recordings. Before, it showed 40.00 instead of 400.0, and typing 400 wrote 4000.0 Hz.",
+        "Writing P0-22 now warns first: the same number in every Hz parameter gets another decimal point "
+        "(50.00 Hz becomes 500.0 Hz), so P0-10, P0-12, P0-14, P1-04 … must be corrected right after.",
+        "Writing several limits at once (P0-10, P0-12, P0-14) also works when lowering them: what the drive "
+        "refuses because another limit is still in the way is tried again once the others are written.",
+        "Settings: “Save profile” — reads every parameter from the drive and saves them under a name, the "
+        "same as “Read”.",
+        "“Print” (in Settings and in Profiles): the parameters that differ from factory — set value, factory "
+        "value and the manual's description. Print preview first; PDF through “Microsoft Print to PDF”.",
+        "(1.5.1) “Нова верзија” (new version) is now spelled correctly, with Macedonian letters.",
+        "(1.5.1) “Open…” next to “Save as…” (and in the ☰ menu): a saved recording opens in a window — every "
         "measurement in its own lane on its own scale, pauses shaded, a cursor that reads every value, the event "
         "list (click = go there), wheel zoom. Works without a drive connected.",
-        "REC, “Save as…” and “Open…” now sit in the Trend card — the top bar was too narrow.",
+        "(1.5.1) REC, “Save as…” and “Open…” now sit in the Trend card — the top bar was too narrow.",
         "(1.5.0) Red REC button at the top (while connected): records everything read from the drive — every "
         "measurement each ~250 ms, the commands, the Hz setpoint, parameters, faults and link drops. The "
         "recording lives in memory only. REC again = pause; the next REC continues the same recording, the "

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QFrame, QHBoxLayout, 
                                QListWidget, QListWidgetItem, QScrollArea, QStyle, QStyledItemDelegate,
                                QTableView, QTextBrowser, QVBoxLayout, QWidget)
 
+from .. import drive as D
 from .. import i18n
 from ..bus import WriteItem, job_read, job_write
 from ..catalog import Param
@@ -203,6 +204,8 @@ class SetupDialog(QDialog):
         self.resize(int(pw.width() * 0.94), int(pw.height() * 0.92))
         self.current: Param | None = None
         self.category = category or "g0"
+        self._reading = None                  # this window's read in flight
+        self._next = None                     # Save / Print asked for meanwhile - runs right after
 
         v = QVBoxLayout(self)
         v.setContentsMargins(18, 16, 18, 14)
@@ -225,6 +228,12 @@ class SetupDialog(QDialog):
         self.bt_read_all.clicked.connect(self.read_all)
         head.addWidget(self.bt_read)
         head.addWidget(self.bt_read_all)
+        self.bt_save = btn("💾  " + tr("save_profile"), "small", tr("save_profile_tip"))
+        self.bt_save.clicked.connect(lambda: self.read_then("setup:save"))
+        self.bt_print = btn("⎙  " + tr("print_btn"), "small", tr("print_tip"))
+        self.bt_print.clicked.connect(lambda: self.read_then("setup:print"))
+        head.addWidget(self.bt_save)
+        head.addWidget(self.bt_print)
         v.addLayout(head)
 
         body = QHBoxLayout()
@@ -527,6 +536,9 @@ class SetupDialog(QDialog):
 
     # ---------------------------------------------------------------- read / write
     def update_enabled(self):
+        for b in (getattr(self, "bt_save", None), getattr(self, "bt_print", None)):
+            if b is not None:
+                b.setEnabled(self.ctx.connected)
         on = self.ctx.connected
         self.bt_read.setEnabled(on and self.category.startswith("g"))
         self.bt_read_all.setEnabled(on)
@@ -539,11 +551,57 @@ class SetupDialog(QDialog):
         else:
             codes = [p.code for p in self.model.rows]
         if codes and self.ctx.bus.start_job("setup:read", job_read, codes):
+            self._reading = "setup:read"
             self.lbl_prog.setText(tr("reading", ""))
 
     def read_all(self):
-        if self.ctx.connected and self.ctx.bus.start_job("setup:read", job_read, [p.code for p in self.ctx.cat.params]):
+        self.read_then("setup:read")
+
+    def read_then(self, tag: str):
+        """Read every parameter first - a profile or a print is only as good as what was read."""
+        if not self.ctx.connected:
+            return
+        if self.ctx.bus.start_job(tag, job_read, [p.code for p in self.ctx.cat.params]):
+            self._reading = tag
             self.lbl_prog.setText(tr("reading", ""))
+        elif self._reading is not None:       # the group read on opening is still running
+            self._next = tag
+            self.lbl_prog.setText(tr("reading", ""))
+        else:
+            self.lbl_prog.setText(tr("busy"))
+
+    def _read_finished(self):
+        self._reading = None
+        if self._next is not None:
+            tag, self._next = self._next, None
+            QTimer.singleShot(0, lambda: self.read_then(tag))
+
+    def save_profile(self, values: dict):
+        from .dialogs import SaveSnapshotDialog
+        dlg = SaveSnapshotDialog(self, self.ctx, values)
+        if dlg.exec():
+            self.lbl_prog.setText("✓ " + tr("snap_saved", dlg.saved_name, dlg.saved_count))
+
+    def print_changed(self, values: dict):
+        from . import printing
+        from .drive_panel import label_summary
+        ident = self.ctx.identity or D.Identity()
+        rows = printing.changed_rows(self.ctx.cat, values, self.factory_base)
+        lab = label_summary(self.ctx.fw.model_label(ident.model))
+        meta = ["%s %s%s · BIOS %s" % (tr("model_no"), ident.model_text, (" (%s)" % lab) if lab else "",
+                                      ident.bios_key),
+                self.ctx.link_display(),
+                "P0-22 = %s" % values.get("P0-22", "?")]
+        printing.preview(self, tr("print_title"), meta, rows, values)
+
+    def factory_base(self, p: Param):
+        """Factory number in the manual's resolution (P0-22 = 2), BIOS capture first."""
+        ident = self.ctx.identity
+        if ident is not None:
+            v = (self.ctx.fw.versions.get(ident.bios_key) or {}).get("factory") or {}
+            if p.code in v:
+                return v[p.code]
+        return p.default
 
     def write_current(self):
         p = self.current
@@ -559,6 +617,8 @@ class SetupDialog(QDialog):
             return
         if p.code in COMM_LINK and not ask(self, p.code, tr("comm_warn", p.code)):
             return
+        if p.code == "P0-22" and raw != self.ctx.values.get("P0-22") and not ask(self, p.code, tr("p022_warn")):
+            return
         if not p.known and not ask(self, p.code, tr("flag_unknown") + "\n\n" + tr("write") + "?"):
             return
         if not self.ctx.bus.start_job("setup:write", job_write, [WriteItem(p, raw)], p.stop_only):
@@ -569,17 +629,22 @@ class SetupDialog(QDialog):
         self.model.layoutChanged.emit()
 
     def on_progress(self, tag, done, total, text):
-        if tag == "setup:read":
+        if tag in ("setup:read", "setup:save", "setup:print"):
             self.lbl_prog.setText("%s  %d / %d" % (tr("reading", text), done, total))
 
     def on_done(self, tag, result):
-        if tag == "setup:read":
+        if tag in ("setup:read", "setup:save", "setup:print"):
+            self._read_finished()
             self.lbl_prog.setText("")
             self.ctx.values.update({k: v for k, v in result.items() if v is not None})
             self.refresh_counts()
             self.model.layoutChanged.emit()
             if self.current:
                 self.show_detail(self.current)
+            if tag == "setup:save":
+                self.save_profile(result)
+            elif tag == "setup:print":
+                self.print_changed(result)
         elif tag == "setup:write":
             for r in result:
                 p = self.ctx.cat.get(r.code)
@@ -595,6 +660,8 @@ class SetupDialog(QDialog):
     def on_failed(self, tag, err):
         if tag.startswith("setup:"):
             self.lbl_prog.setText("✕ " + err)
+            if tag != "setup:write":
+                self._read_finished()
 
     def refresh_counts(self):
         for i in range(self.nav.count()):

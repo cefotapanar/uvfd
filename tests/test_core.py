@@ -828,6 +828,120 @@ def test_open_recording_window():
         paths.DATA, paths.SNAPSHOTS, qw.QFileDialog.getOpenFileName, rv.RecordingDialog.exec = old
 
 
+def test_p022_tenth_hz_formatting_and_factory():
+    """P0-22 = 1 (0.1 Hz, a 400 Hz spindle): the same raw 4000 is 400.0 Hz, not 40.00."""
+    p10, p14, p17 = CAT.get("P0-10"), CAT.get("P0-14"), CAT.get("P0-17")
+    try:
+        assert CAT.set_freq_resolution(1) and not CAT.set_freq_resolution(1)
+        assert p10.fmt(4000, True) == "400.0 Hz" and p10.parse("400") == 4000
+        assert p14.parse("100") == 1000 and p17.dec == p17.base_dec            # seconds do not move
+        assert p10.factory_at(5000, 1) == 500 and p10.fmt(5000, dec=p10.base_dec) == "50.00"
+        from uvfd.catalog import write_rank
+        items = sorted([CAT.get("P1-04"), p10, CAT.get("P0-22")], key=write_rank)
+        assert items[0].code == "P0-22" and items[1].code == "P0-10"          # P0-22 always first
+        m = D.MON_BY_KEY["run_hz"]
+        assert D.mon_dec(m, 1) == 1 and D.mon_dec(m, 2) == 2 and D.mon_dec(D.MON_BY_KEY["dc_bus"], 1) == 1
+        assert D.mon_dec(D.MON_BY_KEY["out_a"], 1, 1) == 1
+    finally:
+        CAT.set_freq_resolution(2)
+    assert p10.fmt(4000, True) == "40.00 Hz"
+
+
+def test_print_changed_from_factory():
+    from uvfd.ui import printing
+    vals = {"P0-22": 1, "P0-10": 4000, "P0-14": 0, "P0-08": 500, "P0-03": 4, "P7-10": 209}
+    rows = printing.changed_rows(CAT, vals, lambda p: p.default)
+    codes = [p.code for p, _, _ in rows]
+    assert "P0-10" in codes and "P0-22" in codes and "P0-03" in codes
+    assert "P0-14" not in codes and "P0-08" not in codes        # 50.0 Hz at 0.1 Hz = factory 50.00 Hz
+    assert "P7-10" not in codes                                  # read-only values are not settings
+    html = printing.build_html("T", ["BIOS 21"], rows, vals)
+    assert "400.0 Hz" in html and "50.0 Hz" in html and "AI3 keyboard potentiometer" in html
+
+
+def test_p022_drive_in_the_window():
+    """A drive at P0-22 = 1: the screen reads 400.0 Hz, and typing 400 in Basic settings writes 4000."""
+    old = (paths.DATA, paths.SNAPSHOTS)
+    try:
+        app, win, bus = _main_window(Path(tempfile.mkdtemp()))
+        sim = SimDrive(CAT, "21")
+        for (g, i), v in {(0, 22): 1, (0, 10): 4000, (0, 12): 4000, (0, 14): 0, (1, 4): 4000, (0, 8): 1000,
+                          (0, 17): 10, (0, 18): 10}.items():
+            sim.ram[(g, i)] = sim.eeprom[(g, i)] = v
+        bus.sim = sim
+        win.connect_now(demo_variant="21")
+        assert _wait(app, lambda: win.ctx.connected, 10)
+        assert CAT.p022 == 1 and abs(bus.max_hz - 400.0) < 1e-6
+        assert win.basic_editors["P0-10"].edit.text() == "400.0"
+        ed = win.basic_editors["P0-12"]
+        ed.edit.setText("350")
+        win.mark_basic_dirty("P0-12")
+        win.write_basic("P0-12")
+        assert _wait(app, lambda: sim.ram[(0, 12)] == 3500, 5), sim.ram[(0, 12)]
+        sim.cmd = D.CMD_FWD                                     # runs to P0-08 = 1000 = 100.0 Hz
+        assert _wait(app, lambda: win.kpi["set_hz"].val.text() == "100.00", 5), win.kpi["set_hz"].val.text()
+        assert _wait(app, lambda: abs(win.gauge.value - 100.0) < 1, 10), win.gauge.value   # not 10.0
+        sim.cmd = D.CMD_STOP
+        bus.shutdown()
+    finally:
+        CAT.set_freq_resolution(2)
+        paths.DATA, paths.SNAPSHOTS = old
+
+
+def test_settings_save_and_print_read_everything_first():
+    import uvfd.ui.dialogs as dg
+    import uvfd.ui.printing as pr
+    from uvfd.ui.setup_dialog import SetupDialog
+    old = (paths.DATA, paths.SNAPSHOTS, pr.preview, dg.SaveSnapshotDialog.exec)
+    got = {}
+    try:
+        app, win, bus = _main_window(Path(tempfile.mkdtemp()))
+        win.connect_now(demo_variant="21")
+        assert _wait(app, lambda: win.ctx.connected, 10)
+        pr.preview = lambda parent, title, meta, rows, values: got.update(rows=rows, values=values)
+        dg.SaveSnapshotDialog.exec = lambda self: (got.update(saved=len(self.values)), 0)[1]
+        d = SetupDialog(win, win.ctx)
+        assert d.bt_print.isEnabled() and d.bt_save.isEnabled()
+        d.read_then("setup:print")                         # while the window's first read runs: queued
+        assert _wait(app, lambda: "rows" in got, 30), "print did not happen"
+        assert len(got["values"]) > 300 and any(p.code == "P0-03" for p, _, _ in got["rows"])
+        assert _wait(app, lambda: not bus.busy(), 20)
+        d.read_then("setup:save")
+        assert _wait(app, lambda: "saved" in got, 30), "save did not happen"
+        assert got["saved"] > 300
+        d.done(0)
+        bus.shutdown()
+    finally:
+        paths.DATA, paths.SNAPSHOTS, pr.preview, dg.SaveSnapshotDialog.exec = old
+
+
+def test_write_lowers_limits_in_any_order():
+    """The 400 Hz spindle drive: P0-10/12/14 all 10x too high. Lowering P0-10 first is refused
+    while P0-12 is above it - the write must still get every one of them through."""
+    from uvfd.bus import WriteItem, job_write
+    sim, link = sim_link("21")
+    for (g, i), v in {(0, 22): 1, (0, 10): 40000, (0, 12): 40000, (0, 14): 10000}.items():
+        sim.ram[(g, i)] = sim.eeprom[(g, i)] = v
+
+    class B:
+        pass
+    from uvfd.bus import Bus
+    b = B()
+    b.link, b.cat, b.values_cache = link, CAT, {}
+    b.lang = lambda: "en"
+    b.read_strict = Bus.read_strict.__get__(b)
+    b._emit_values = lambda vals, why: None
+    gen = job_write(b, [WriteItem(CAT.get(c), v) for c, v in (("P0-10", 4000), ("P0-12", 4000),
+                                                             ("P0-14", 1000))], require_stop=False)
+    try:
+        while True:
+            next(gen)
+    except StopIteration as e:
+        res = e.value
+    assert all(r.status == "ok" for r in res), [(r.code, r.status) for r in res]
+    assert (sim.ram[(0, 10)], sim.ram[(0, 12)], sim.ram[(0, 14)]) == (4000, 4000, 1000)
+
+
 def test_version_compare():
     from uvfd.updater import is_newer
     assert is_newer("1.10.0", "1.9.0")

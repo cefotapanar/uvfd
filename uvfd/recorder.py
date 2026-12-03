@@ -138,7 +138,7 @@ class SessionRecorder:
             return
         ts, clock = self._t(snap.t)
         row = [ts, clock, "", STATUS_TEXT.get(snap.status, snap.status), snap.fault]
-        cur_dec = 1 if self.known.get("PD-06") == 1 else 2
+        p022, pd06 = self.known.get("P0-22", 2), self.known.get("PD-06", 0)
         for m in D.MONITOR:
             raw = self.u0.get(m.idx)
             if raw is None:
@@ -146,7 +146,7 @@ class SessionRecorder:
                 continue
             if m.signed and raw > 32767:
                 raw -= 65536
-            dec = cur_dec if m.key == "out_a" else m.dec
+            dec = D.mon_dec(m, p022, pd06)
             row.append(("%.*f" % (dec, raw / 10 ** dec)) if dec else str(raw))
         self._add(row)
         self.n_samples += 1

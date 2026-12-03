@@ -851,7 +851,7 @@ class MainWindow(QMainWindow):
             if fault_changed:
                 self.apply_values({})
                 self.bus.totals_at = 0          # the drive's fault history changes with it
-            cur_dec = 1 if self.ctx.values.get("PD-06") == 1 else 2
+            p022, pd06 = self.ctx.values.get("P0-22", 2), self.ctx.values.get("PD-06", 0)
 
             def val(key):
                 m = D.MON_BY_KEY[key]
@@ -860,8 +860,7 @@ class MainWindow(QMainWindow):
                     return None
                 if m.signed and raw > 32767:
                     raw -= 65536
-                dec = cur_dec if key == "out_a" else m.dec
-                return raw / (10 ** dec)
+                return raw / (10 ** D.mon_dec(m, p022, pd06))
 
             hz = val("run_hz")
             set_hz = val("set_hz")
@@ -910,13 +909,15 @@ class MainWindow(QMainWindow):
                     self.pill.set_state(tr("st_stop"), th.MUTED, False)
             self.update_controls()
         # slow and fast both feed the measurement list
+        p022 = self.ctx.values.get("P0-22", 2)
         for idx, lab in self.mon_labels.items():
             if idx in u:
                 m = D.MON_BY_IDX[idx]
                 raw = u[idx]
                 if m.signed and raw > 32767:
                     raw -= 65536
-                lab.setText(("%.*f" % (m.dec, raw / 10 ** m.dec) if m.dec else str(raw))
+                dec = D.mon_dec(m, p022)
+                lab.setText(("%.*f" % (dec, raw / 10 ** dec) if dec else str(raw))
                             + (" " + m.unit if m.unit else ""))
         if 23 in u:
             raw = u[23] - 65536 if u[23] > 32767 else u[23]
@@ -932,9 +933,11 @@ class MainWindow(QMainWindow):
         self.apply_values(vals)
 
     def apply_values(self, vals: dict):
+        every = "P0-22" in vals                 # the decimal point of every Hz field moved
         for code, ed in self.basic_editors.items():
-            if code in vals and vals[code] is not None and code not in self.basic_dirty:
-                ed.set_raw(vals[code])
+            raw = vals.get(code) if code in vals else (self.ctx.values.get(code) if every else None)
+            if raw is not None and code not in self.basic_dirty:
+                ed.set_raw(raw)
         for code, (lab, unit) in self.cnt.items():
             v = self.ctx.values.get(code)
             if v is not None:

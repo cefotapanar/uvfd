@@ -191,6 +191,27 @@ T = {
                       "It is thrown away when you disconnect."),
     "rec_discard": ("Избриши ја", "Throw it away"),
     "rec_open": ("Отвори…", "Open…"),
+    "save_profile": ("Зачувај профил", "Save profile"),
+    "save_profile_tip": ("Ги чита сите параметри од фреквентниот и ги зачувува под име — исто како „Прочитај“",
+                         "Reads every parameter from the drive and saves them under a name — same as “Read”"),
+    "print_btn": ("Печати", "Print"),
+    "print_tip": ("Печати ги параметрите што се различни од фабричките: вредност, фабричка и опис",
+                  "Print the parameters that differ from factory: value, factory value and description"),
+    "print_title": ("Параметри различни од фабричките", "Parameters that differ from factory"),
+    "print_value": ("Поставено", "Set to"),
+    "print_desc": ("Опис", "Description"),
+    "print_none": ("Сите прочитани параметри се на фабричка вредност.", "Every parameter read is at its factory value."),
+    "print_foot": ("%d параметри различни од фабричките · UVFD %s · %s",
+                   "%d parameters differ from factory · UVFD %s · %s"),
+    "print_profile": ("Профил: %s", "Profile: %s"),
+    "p022_warn": ("P0-22 ја менува децималата на СИТЕ фреквенции во фреквентниот — истиот број значи друго:\n"
+                  "50.00 Hz (P0-22 = 2) станува 500.0 Hz (P0-22 = 1), и обратно.\n\n"
+                  "Веднаш потоа провери ги и поправи ги P0-10, P0-12, P0-14, P1-04, P0-08 и другите Hz параметри.\n\n"
+                  "Да се запише P0-22?",
+                  "P0-22 moves the decimal point of EVERY frequency in the drive — the same number means "
+                  "something else:\n50.00 Hz (P0-22 = 2) becomes 500.0 Hz (P0-22 = 1), and back.\n\n"
+                  "Right after, check and correct P0-10, P0-12, P0-14, P1-04, P0-08 and the other Hz parameters."
+                  "\n\nWrite P0-22?"),
     "rec_open_tip": ("Отвори зачувана снимка (CSV) и разгледај ја", "Open a saved recording (CSV) and look through it"),
     "rec_open_menu": ("Отвори снимка…", "Open recording…"),
     "rec_open_title": ("Отвори снимка", "Open recording"),
